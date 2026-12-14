@@ -1,0 +1,58 @@
+@font-face {
+  font-family: 'Customer Logos Plex Mono';
+  src: url('./ibm-plex-mono.woff2') format('woff2');
+  font-weight: 100 700;
+  font-style: normal;
+  font-display: swap;
+}
+@keyframes customer-logos-scroll { from { transform: translateX(0); } to { transform: translateX(-100%); } }
+
+@scope (.customer-logos-root) {
+  * { box-sizing: border-box; }
+  :scope { margin: 0; width: 100%; min-height: 100%; }
+  :scope { isolation: isolate; background: white; color: #171717; }
+  .customer-logos { position: relative; display: flex; width: 100%; border-top: 1px solid #e5e5e5; }
+  .outer-gutter { width: max(0px, calc((100% - 1280px) / 2)); flex-shrink: 0; }
+  .section-content { position: relative; min-width: 0; border-left: 1px solid #e5e5e5; }
+  .section-row { display: flex; height: 100%; min-width: 0; overflow: hidden; }
+  .section-caption { flex-shrink: 0; width: 288px; max-width: 288px; margin: 0; padding: 40px; border-right: 1px solid #e5e5e5; font: 400 16px/24px 'Customer Logos Plex Mono', monospace; text-transform: uppercase; text-wrap: balance; }
+  .logo-window { position: relative; min-width: 0; max-width: 1500px; min-height: 120px; overflow: hidden; transform: translateZ(0); }
+  .tracks { display: flex; height: 100%; }
+  .hover-offset { flex-shrink: 0; height: 100%; transition: translate 2s cubic-bezier(0, 0, .2, 1); }
+  .logo-list { display: flex; height: 100%; margin: 0; padding: 0; list-style: none; animation: customer-logos-scroll 60s linear infinite; }
+  .logo-cell { display: flex; align-items: center; flex-shrink: 0; height: 100%; padding: 0 56px; background: #fff; border-right: 1px solid #e5e5e5; }
+  .logo { flex-shrink: 0; }
+  .logo svg { display: block; width: auto; height: 100%; max-width: none; }
+  .edge-fade { pointer-events: none; position: absolute; inset: 0 auto 0 0; width: 80px; background: linear-gradient(to right, white, transparent); }
+  .blur { position: absolute; inset: 0; }
+  .blur-strong { backdrop-filter: blur(12px); mask-image: linear-gradient(to right, black 0%, transparent 33.3333%); }
+  .blur-medium { backdrop-filter: blur(2.44949px); mask-image: linear-gradient(to right, black 0%, black 33.3333%, transparent 66.6667%); }
+  .blur-fine { backdrop-filter: blur(.5px); mask-image: linear-gradient(to right, transparent 0%, black 33.3333%, black 66.6667%, transparent 100%); }
+  .corner-marker { position: absolute; top: -4px; left: -4px; width: 7px; height: 7px; background: #f53003; }
+  .logo-window:hover .logo-list { animation-play-state: paused; }
+  @media (prefers-reduced-motion: no-preference) {
+    .logo-window:hover .hover-offset { translate: -16px; transition-duration: 1s; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .logo-list { animation: none; }
+  }
+  @media (min-width: 1280px) {
+    .customer-logos::before, .customer-logos::after {
+      content: '';
+      position: absolute;
+      z-index: 2;
+      bottom: 0;
+      width: 7px;
+      height: 3px;
+      background: #f53003;
+    }
+    .customer-logos::before { left: calc((100% - 1280px) / 2 - 3px); }
+    .customer-logos::after { right: calc((100% - 1280px) / 2 - 3px); }
+    .logo-list { animation-delay: -7.513s; }
+    .logo-cell { border-right-color: #e5e5e5; }
+    .logo-window { mask-image: linear-gradient(to right, black 1300px, transparent 100%); }
+  }
+  @media (max-width: 639px) {
+    .section-caption { display: none; }
+  }
+}

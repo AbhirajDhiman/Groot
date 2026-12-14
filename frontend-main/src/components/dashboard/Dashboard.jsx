@@ -1,122 +1,72 @@
-import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
-import { Search, GitBranch, Lock, Globe, Plus, AlertCircle, Clock } from 'lucide-react';
-import { API_BASE_URL } from '../../config/api';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { Search, GitBranch, Plus, AlertCircle } from 'lucide-react';
+import { API_BASE_URL, authHeaders } from '../../config/api';
+import { useAuth } from '../../authContext';
+import RepoCard from './RepoCard';
 import PageLayout from '../PageLayout';
-import { Button, Badge, EmptyState, RepoCardSkeleton } from '../ui';
+import { Button, EmptyState, RepoCardSkeleton } from '../ui';
 import './dashboard.css';
-
-/* ------------------------------------------------------------------ */
-/* Helpers                                                              */
-/* ------------------------------------------------------------------ */
-
-/** Format an ISO date as "Updated X ago" */
-function timeAgo(dateStr) {
-  if (!dateStr) return null;
-  const diff = Date.now() - new Date(dateStr).getTime();
-  const minutes = Math.floor(diff / 60000);
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 30) return `${days}d ago`;
-  const months = Math.floor(days / 30);
-  return `${months}mo ago`;
-}
-
-/* ------------------------------------------------------------------ */
-/* RepoCard                                                              */
-/* ------------------------------------------------------------------ */
-
-const RepoCard = ({ repo }) => {
-  const isPublic = repo.visibility === true || repo.visibility === 'public';
-
-  return (
-    <article className="repo-card">
-      <div className="repo-card__header">
-        <span className="repo-card__name">{repo.name}</span>
-        <Badge variant={isPublic ? 'public' : 'private'}>
-          {isPublic ? (
-            <>
-              <Globe size={10} aria-hidden="true" />
-              Public
-            </>
-          ) : (
-            <>
-              <Lock size={10} aria-hidden="true" />
-              Private
-            </>
-          )}
-        </Badge>
-      </div>
-
-      {repo.description && (
-        <p className="repo-card__description">{repo.description}</p>
-      )}
-
-      <div className="repo-card__meta">
-        {repo.updatedAt && (
-          <span className="repo-card__meta-item">
-            <Clock size={12} aria-hidden="true" />
-            {timeAgo(repo.updatedAt)}
-          </span>
-        )}
-      </div>
-    </article>
-  );
-};
 
 /* ------------------------------------------------------------------ */
 /* Dashboard                                                            */
 /* ------------------------------------------------------------------ */
 
-const Dashboard = () => {
+const Dashboard = ({ explore = false }) => {
   const [repositories, setRepositories] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('updated');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Legacy state kept to not break any downstream data flow
-  const [suggestedRepositories, setSuggestedRepositories] = useState([]);
-  const [searchResults, setSearchResults] = useState([]);
+  const { currentUser: userId } = useAuth();
+  const { state } = useLocation();
 
   useEffect(() => {
-    const userId = localStorage.getItem('userId');
+    let request;
 
     const fetchRepositories = async () => {
-      if (!userId) return;
+      if (!userId && !explore) {
+        setLoading(false);
+        return;
+      }
+      request?.abort();
+      request = new AbortController();
+      const { signal } = request;
       try {
-        const response = await fetch(`${API_BASE_URL}/repo/user/${userId}`);
+        const path = explore ? '/repo/all' : `/repo/user/${userId}?includeShared=true`;
+        const response = await fetch(`${API_BASE_URL}${path}`, { headers: authHeaders(), signal });
         const data = await response.json();
-        const userRepos = Array.isArray(data.repositories) ? data.repositories : [];
-        setRepositories(userRepos);
+        const repos = explore ? data : data.repositories;
+        if (!response.ok || !Array.isArray(repos)) {
+          throw new Error(data.error || 'Unexpected repository response');
+        }
+        setRepositories(repos);
+        setError('');
       } catch (err) {
-        console.error('Error while fetching user repositories: ', err);
+        if (err.name === 'AbortError') return;
         setError('Could not load repositories. Please try again.');
       } finally {
-        setLoading(false);
-      }
-    };
-
-    const fetchSuggestedRepositories = async () => {
-      try {
-        const response = await fetch(`${API_BASE_URL}/repo/all`);
-        const data = await response.json();
-        const allRepos = Array.isArray(data) ? data : (data.repositories || []);
-        setSuggestedRepositories(allRepos);
-      } catch (err) {
-        console.error('Error while fetching all repositories: ', err);
+        if (!signal.aborted) setLoading(false);
       }
     };
 
     fetchRepositories();
-    fetchSuggestedRepositories();
-  }, []);
+    window.addEventListener('groot:access', fetchRepositories);
+    window.addEventListener('focus', fetchRepositories);
+    const timer = setInterval(() => {
+      if (!document.hidden) fetchRepositories();
+    }, 15000);
+    return () => {
+      request?.abort();
+      clearInterval(timer);
+      window.removeEventListener('focus', fetchRepositories);
+      window.removeEventListener('groot:access', fetchRepositories);
+    };
+  }, [explore, userId]);
 
   // Filter + sort
-  useEffect(() => {
+  const searchResults = useMemo(() => {
     let filtered = [...repositories];
 
     if (searchQuery.trim()) {
@@ -131,25 +81,32 @@ const Dashboard = () => {
       filtered.sort((a, b) => a.name.localeCompare(b.name));
     } else if (sortBy === 'updated') {
       filtered.sort(
-        (a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0)
+        (a, b) => Math.max(+new Date(b.updatedAt || 0), +new Date(b.latestCommit?.date || 0)) -
+          Math.max(+new Date(a.updatedAt || 0), +new Date(a.latestCommit?.date || 0))
       );
     }
 
-    setSearchResults(filtered);
+    return filtered;
   }, [searchQuery, repositories, sortBy]);
 
   return (
     <PageLayout>
       {/* Header */}
       <div className="dashboard__header">
-        <h1 className="dashboard__title">Repositories</h1>
-        <Link to="/create">
+        <h1 className="dashboard__title">{explore ? 'Public repositories' : 'Repositories'}</h1>
+        {!explore && <Link to="/create">
           <Button variant="primary" size="sm">
             <Plus size={15} aria-hidden="true" />
             New repository
           </Button>
-        </Link>
+        </Link>}
       </div>
+
+      {!explore && state?.deletedRepository && (
+        <p className="dashboard__notice" role="status">
+          Deleted {state.deletedRepository}.{state.cleanupIncomplete && ' Some related records still need cleanup.'}
+        </p>
+      )}
 
       {/* Toolbar */}
       <div className="dashboard__toolbar">
@@ -206,10 +163,10 @@ const Dashboard = () => {
           description={
             searchQuery
               ? 'Try a different search term.'
-              : 'Create your first Groot repository to start tracking changes.'
+              : explore ? 'Public repositories will appear here.' : 'Create your first Groot repository to start tracking changes.'
           }
           action={
-            !searchQuery && (
+            !searchQuery && !explore && (
               <Link to="/create">
                 <Button variant="primary">
                   <Plus size={15} aria-hidden="true" />

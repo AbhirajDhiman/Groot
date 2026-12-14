@@ -67,12 +67,14 @@
     color var(--duration-fast) var(--ease-default);
 }
 
+.navbar__nav-link[aria-current="page"],
 .navbar__nav-link:hover,
 .navbar__nav-link:focus-visible {
   background-color: var(--color-surface-3);
   color: var(--color-text-primary);
 }
 
+.navbar__explore,
 .navbar__nav-link-label {
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);

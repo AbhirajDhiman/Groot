@@ -1,0 +1,163 @@
+@font-face {
+  font-family: 'Groot Hero Bricolage';
+  src: url('./assets/bricolage.woff2') format('woff2');
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Groot Hero Inter';
+  src: url('./assets/inter.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@keyframes groot-hero-pulse {
+  from { transform: scale(1); opacity: 1; }
+  to { transform: scale(2.7); opacity: .1; }
+}
+
+@keyframes groot-hero-reveal {
+  to { clip-path: inset(0); }
+}
+
+@keyframes groot-hero-card {
+  0% { transform: scale(1) translateY(0); opacity: 1; }
+  33.333% { transform: translateY(-30%) scale(1.1); }
+  66.666% { transform: translateY(-60%) scale(1.2); }
+  100% { transform: translateY(-90%) scale(1.3); opacity: 0; filter: blur(8px); }
+}
+
+@scope (.global-employment-hero-root) {
+  :scope {
+    isolation: isolate;
+    background: var(--home-deep);
+    font: 400 17.1px/1.5 'Groot Hero Inter', Arial, sans-serif;
+  }
+
+  .hero {
+    position: relative;
+    overflow: hidden;
+    border-radius: 0 0 71.34px 71.34px;
+    background: var(--home-surface);
+    color: var(--home-text);
+    padding-top: 56px;
+  }
+
+  .gradient {
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(ellipse at 50% 105%, #6c43bd40, transparent 65%),
+      linear-gradient(transparent, var(--home-deep) 94%);
+    pointer-events: none;
+  }
+
+  .content {
+    position: relative;
+    z-index: 2;
+    text-align: center;
+    padding: 0 3.5%;
+  }
+
+  h1 {
+    max-width: 1077px;
+    margin: 0 auto 24px;
+    color: inherit;
+    font: 700 clamp(44px, 5.61426vw, 100px)/1.05 'Groot Hero Bricolage', Arial, sans-serif;
+  }
+
+  .subtitle {
+    color: var(--home-muted);
+    font-size: 22.131px;
+    line-height: 1.45;
+    margin-bottom: 48px;
+  }
+
+  .features {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 32px;
+    min-height: 51.28125px;
+    margin-bottom: 40px;
+  }
+
+  .features li { display: flex; align-items: center; gap: 9px; }
+  .features svg { flex: none; color: var(--home-accent); }
+
+  .actions {
+    display: flex;
+    justify-content: center;
+    gap: 24px;
+  }
+
+  .actions a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 208px;
+    min-height: 51.64px;
+    padding: 12px 24px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    text-decoration: none;
+    transition: color .3s ease-out, background-color .3s ease-out;
+  }
+
+  .actions a:focus-visible { outline: 3px solid var(--home-accent); outline-offset: 5px; }
+  .primary-action { background: #e7dcff; color: #241538; font-weight: 600; }
+  .primary-action:hover { background: #f3ebff; }
+  .actions .secondary-action { border-color: var(--home-border); color: var(--home-text); background: #382653; }
+  .actions .secondary-action:hover { background: #50346e; }
+
+  .world-map {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 3.2;
+    margin-top: -57px;
+    pointer-events: none;
+  }
+
+  .map-image {
+    position: absolute;
+    inset: 0;
+    background: #9666eb;
+    opacity: .25;
+    mask: url('./assets/map.webp') center / 100% 100% no-repeat;
+  }
+  .dot { position: absolute; display: flex; align-items: center; justify-content: center; z-index: 4; transform: translate(-50%, -50%); }
+  .has-label { z-index: 5; }
+  .point, .pulse { position: absolute; width: 7.04px; height: 7.04px; border-radius: 50%; background: var(--home-accent); }
+  .point { z-index: 1; }
+  .active .pulse { animation: groot-hero-pulse 1s ease infinite; }
+  .label { position: absolute; z-index: 2; top: -100%; left: 100%; margin-top: -37px; margin-left: -6px; white-space: nowrap; }
+  .map-dot_label-wrap { border-radius: 10.833px; box-shadow: 0 4.333px 12.35px #0004; clip-path: inset(0 100% 0 0); animation: groot-hero-reveal .8s ease-out forwards; }
+  .map-dot_country-label { display: flex; align-items: center; gap: 4px; background: #382653; border: 1px solid var(--home-border); border-radius: 12.8px; padding: 4px 8px; font-size: 14px; line-height: 21px; }
+  .map-dot_country-flag { display: flex; width: 16px; margin: 2px 3px 0 0; }
+  .map-dot_country-flag.india { min-width: 24px; }
+  .mobile-cards { display: none; }
+
+  @media (max-width: 767px) {
+    :scope { font-size: 15.1313px; }
+    .hero { padding-top: 32px; border-radius: 0 0 32px 32px; }
+    .world-map, .desktop-break { display: none; }
+    h1 { font-size: clamp(39px, 12vw, 58.697px); }
+    .subtitle { font-size: 16px; margin: 0 auto 20px; max-width: 31ch; }
+    .features { flex-direction: column; gap: 10px; margin-bottom: 28px; }
+    .features li { font-size: 15px; }
+    .features svg { width: 18px; }
+    .actions { gap: 10px; }
+    .actions a { flex: 1; min-width: 0; min-height: 48.65px; padding: 10px; }
+    .mobile-cards { display: block; position: relative; width: 256px; max-width: 100%; height: 120px; margin: auto; }
+    .mobile-card { position: absolute; top: 48px; width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 12px; border: 1px solid var(--home-border); border-radius: 13px; background: #382653; font: 700 14.4px/18px 'Groot Hero Bricolage', sans-serif; }
+    .mobile-card.depart { z-index: 2; animation: groot-hero-card 1.8s cubic-bezier(.455,.03,.515,.955) forwards; }
+    .mobile-card .map-dot_country-flag { width: 24px; }
+    .mobile-card .india { width: 32px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .active .pulse, .mobile-card.depart, .map-dot_label-wrap { animation: none; }
+    .map-dot_label-wrap { clip-path: none; }
+  }
+}

@@ -126,3 +126,17 @@
     padding: var(--space-5) var(--space-4);
   }
 }
+.auth-handle-available {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: #78aaff;
+}
+
+.auth-form-trap {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const Repository = require('../models/repoModel');
+const readableRepositories = require('../utils/repositoryAccess');
 const Issue = require('../models/issueModel');
 
 /**
@@ -18,7 +19,7 @@ async function createIssue(req, res) {
       return res.status(400).json({ error: 'Valid repository ID is required' });
     }
 
-    const repository = await Repository.findById(repoId);
+    const repository = await Repository.findOne({ _id: repoId, owner: req.user.id });
     if (!repository) {
       return res.status(404).json({ error: 'Target repository not found' });
     }
@@ -59,7 +60,7 @@ async function updateIssueById(req, res) {
     }
 
     const issue = await Issue.findById(id);
-    if (!issue) {
+    if (!issue || !await Repository.exists({ _id: issue.repository, owner: req.user.id })) {
       return res.status(404).json({ error: 'Issue not found' });
     }
 
@@ -95,10 +96,12 @@ async function deleteIssueById(req, res) {
       return res.status(400).json({ error: 'Invalid Issue ID format' });
     }
 
-    const issue = await Issue.findByIdAndDelete(id);
-    if (!issue) {
+    const issue = await Issue.findById(id);
+    if (!issue || !await Repository.exists({ _id: issue.repository, owner: req.user.id })) {
       return res.status(404).json({ error: 'Issue not found' });
     }
+
+    await issue.deleteOne();
 
     // Clean up repository's issue list
     await Repository.findByIdAndUpdate(issue.repository, {
@@ -121,6 +124,10 @@ async function getAllIssues(req, res) {
   try {
     if (!mongoose.Types.ObjectId.isValid(repoId)) {
       return res.status(400).json({ error: 'Invalid Repository ID format' });
+    }
+
+    if (!await Repository.exists({ _id: repoId, ...readableRepositories(req.user?.id) })) {
+      return res.status(404).json({ error: 'Repository not found' });
     }
 
     const issues = await Issue.find({ repository: repoId }).sort({ createdAt: -1 });
@@ -147,8 +154,10 @@ async function getIssueById(req, res) {
       return res.status(400).json({ error: 'Invalid Issue ID format' });
     }
 
-    const issue = await Issue.findById(id).populate('repository', 'name description');
-    if (!issue) {
+    const issue = await Issue.findById(id).populate({
+      path: 'repository', select: 'name description', match: readableRepositories(req.user?.id),
+    });
+    if (!issue?.repository) {
       return res.status(404).json({ error: 'Issue not found' });
     }
 

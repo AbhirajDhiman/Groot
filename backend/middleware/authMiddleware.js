@@ -1,30 +1,35 @@
+const mongoose = require('mongoose');
+const User = require('../models/userModel');
 const { verifyToken } = require('../utils/authUtils');
 
-/**
- * Authentication middleware that verifies JWT token in headers.
- */
-function authenticateToken(req, res, next) {
-  const authHeader = req.headers['authorization'] || req.headers['x-access-token'];
+async function currentAccount(req) {
+  const header = req.get('authorization') || req.get('x-access-token');
+  if (!header) return null;
 
-  if (!authHeader) {
-    return res.status(401).json({ error: 'Access denied: No token provided' });
-  }
-
-  const token = authHeader.startsWith('Bearer ')
-    ? authHeader.slice(7).trim()
-    : authHeader.trim();
-
-  if (!token) {
-    return res.status(401).json({ error: 'Access denied: Token is malformed' });
-  }
-
+  let claims;
   try {
-    const decoded = verifyToken(token);
-    req.user = decoded;
-    next();
-  } catch (err) {
-    return res.status(403).json({ error: 'Invalid or expired token', details: err.message });
+    claims = verifyToken(header.replace(/^Bearer /i, '').trim());
+  } catch {
+    return null;
   }
+  if (!mongoose.isObjectIdOrHexString(claims?.id)) return null;
+  const user = await User.findById(claims.id).select('username +sessionVersion').lean();
+  const version = user?.sessionVersion ?? 0;
+  if (!user || (claims.sessionVersion ?? 0) !== version) return null;
+  return { id: String(user._id), username: user.username };
+}
+
+async function authenticateToken(req, res, next) {
+  req.user = await currentAccount(req);
+  if (!req.user) return res.status(401).json({ error: 'Sign in with a valid session.' });
+  next();
+}
+
+async function optionalAuthentication(req, res, next) {
+  res.set('Cache-Control', 'no-store');
+  req.user = await currentAccount(req);
+  next();
 }
 
 module.exports = authenticateToken;
+module.exports.optionalAuthentication = optionalAuthentication;

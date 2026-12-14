@@ -36,7 +36,7 @@ const CreateRepo = () => {
 
     try {
       setLoading(true);
-      await axios.post(
+      const { data } = await axios.post(
         `${API_BASE_URL}/repo/create`,
         {
           name: name.trim(),
@@ -50,7 +50,7 @@ const CreateRepo = () => {
       );
 
       setLoading(false);
-      navigate('/');
+      navigate(`/repositories/${data.repositoryID}`);
     } catch (err) {
       console.error('Error creating repository:', err);
       const msg = err.response?.data?.error || 'Failed to create repository.';
@@ -148,7 +148,7 @@ const CreateRepo = () => {
                 <Lock className="visibility-option__icon" aria-hidden="true" />
                 <span className="visibility-option__title">Private</span>
                 <span className="visibility-option__desc">
-                  Only you can see this repository.
+                  You and the collaborators you add can see this repository.
                 </span>
               </label>
             </div>
@@ -156,7 +156,7 @@ const CreateRepo = () => {
 
           {/* Actions */}
           <div className="create-repo__actions">
-            <Link to="/">
+            <Link to="/dashboard">
               <Button variant="secondary" type="button" disabled={loading}>
                 Cancel
               </Button>

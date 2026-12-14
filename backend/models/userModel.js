@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const { Schema } = mongoose;
+const { usernameCollation } = require('../utils/usernames');
 
 const UserSchema = new Schema(
   {
@@ -16,6 +17,10 @@ const UserSchema = new Schema(
     password: {
       type: String,
     },
+    sessionVersion: { type: Number, default: 0, select: false },
+    avatar: { type: Buffer, select: false },
+    avatarType: { type: String, select: false },
+    avatarVersion: String,
     repositories: [
       {
         type: Schema.Types.ObjectId,
@@ -40,6 +45,8 @@ const UserSchema = new Schema(
   },
   { timestamps: true }
 );
+
+UserSchema.index({ username: 1 }, { name: 'username_case_insensitive', unique: true, collation: usernameCollation });
 
 const User = mongoose.model("User", UserSchema);
 

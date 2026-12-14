@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { GitBranch, AlertCircle } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
+import { AlertCircle } from 'lucide-react';
 import axios from 'axios';
 import { useAuth } from '../../authContext';
 import { API_BASE_URL } from '../../config/api';
@@ -9,27 +9,28 @@ import { Input } from '../ui';
 import './auth.css';
 
 const Login = () => {
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const { state } = useLocation();
   const { setCurrentUser } = useAuth();
 
   const handleLogin = async (e) => {
     e.preventDefault();
     setError('');
 
-    if (!email || !password) {
-      setError('Please fill in both email and password.');
+    if (!identifier.trim() || !password) {
+      setError('Enter your username or email and password.');
       return;
     }
 
     try {
       setLoading(true);
       const res = await axios.post(`${API_BASE_URL}/login`, {
-        email: email,
+        [identifier.includes('@') ? 'email' : 'username']: identifier.trim(),
         password: password,
-      });
+      }, { timeout: 15000 });
 
       localStorage.setItem('token', res.data.token);
       localStorage.setItem('userId', res.data.userId);
@@ -37,9 +38,7 @@ const Login = () => {
       setCurrentUser(res.data.userId);
       setLoading(false);
 
-      window.location.href = '/';
     } catch (err) {
-      console.error(err);
       const message =
         err.response?.data?.error || 'Login failed. Please check your credentials.';
       setError(message);
@@ -50,8 +49,8 @@ const Login = () => {
   return (
     <div className="auth-page">
       {/* Brand */}
-      <Link to="/auth" className="auth-page__brand" aria-label="Groot home">
-        <GitBranch className="auth-page__brand-icon" aria-hidden="true" />
+      <Link to="/" className="auth-page__brand" aria-label="Groot home">
+        <img className="auth-page__brand-icon" src="/groot-mark.svg" alt="" />
         <span className="auth-page__brand-name">groot</span>
       </Link>
 
@@ -68,13 +67,15 @@ const Login = () => {
 
         <form className="auth-card__form" onSubmit={handleLogin} noValidate>
           <Input
-            label="Email address"
-            id="Email"
-            name="Email"
-            type="email"
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            label="Username or email"
+            id="login-identifier"
+            name="username"
+            type="text"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={identifier}
+            onChange={(e) => setIdentifier(e.target.value)}
             required
             disabled={loading}
           />
@@ -102,7 +103,7 @@ const Login = () => {
       {/* Footer */}
       <div className="auth-footer">
         New to Groot?{' '}
-        <Link to="/signup">Create an account</Link>
+        <Link to="/signup" state={state}>Create an account</Link>
       </div>
     </div>
   );

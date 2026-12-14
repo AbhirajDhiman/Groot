@@ -1,0 +1,211 @@
+.repository-detail__back,
+.repository-detail__owner,
+.repository-detail__panel h2,
+.repository-detail__collaborator {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.repository-detail__back {
+  width: fit-content;
+  margin-bottom: 1.4rem;
+}
+
+.repository-detail__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+.repository-detail__header h1 {
+  margin: 0.55rem 0;
+}
+
+.repository-detail__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 1rem;
+}
+
+.repository-detail__panel {
+  padding: 1.25rem;
+  background: var(--color-surface-1);
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+}
+
+.repository-detail__panel h2 {
+  font-size: 1rem;
+  margin: 0 0 0.65rem;
+}
+
+.repository-detail__panel p {
+  margin: 0 0 1rem;
+}
+
+.repository-detail__panel button + div,
+.repository-detail__access {
+  margin-top: 0.85rem;
+}
+
+.repository-detail__access {
+  display: grid;
+  gap: 0.65rem;
+  justify-items: start;
+  margin-bottom: 1rem;
+}
+
+.repository-detail__entries {
+  padding: 0;
+  margin: 0 0 1rem;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.repository-detail__entries li {
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--color-border);
+  white-space: pre-wrap;
+}
+
+.repository-detail__collaborator span {
+  flex: 1;
+}
+
+@media (max-width: 740px) {
+  .repository-detail__grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.repository-detail__activity,
+.repository-detail__form {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.repository-detail__form {
+  margin: 0.8rem 0;
+  padding: 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.repository-detail__actions,
+.repository-detail__section-heading,
+.repository-detail__commit {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.repository-detail__actions {
+  flex-wrap: wrap;
+}
+
+.repository-detail__section-heading,
+.repository-detail__commit {
+  justify-content: space-between;
+}
+
+.repository-detail__section-heading h2 {
+  margin: 0;
+}
+
+.repository-detail__section-heading + p {
+  margin-top: 0.65rem;
+}
+
+.repository-detail__panel summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.repository-detail__panel summary svg {
+  display: inline-block;
+  vertical-align: middle;
+  margin: 0 0.35rem;
+}
+
+.repository-detail__panel summary + p {
+  margin-top: 0.75rem;
+}
+
+.repository-detail__commit small,
+.repository-detail__preview small {
+  display: block;
+  color: var(--color-text-secondary);
+}
+
+.repository-detail__commit code {
+  color: var(--color-text-secondary);
+}
+
+.repository-detail__text-button {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: var(--color-text-primary);
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.repository-detail__text-button:hover {
+  text-decoration: underline;
+}
+
+.repository-detail__preview pre {
+  max-height: 24rem;
+  overflow: auto;
+  margin-top: 0.7rem;
+  padding: 0.8rem;
+  background: var(--color-surface-2);
+  border-radius: var(--radius-md);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.repository-detail__conflict pre {
+  max-height: 14rem;
+  overflow: auto;
+  margin: 0.5rem 0;
+  padding: 0.65rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--color-surface-2);
+  border-radius: var(--radius-md);
+}
+
+.repository-delete-dialog {
+  width: min(30rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  padding: var(--space-5);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-1);
+  color: var(--color-text-primary);
+}
+
+.repository-delete-dialog::backdrop {
+  background: rgb(0 0 0 / 68%);
+}
+
+.repository-delete-dialog form {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.repository-delete-dialog h2,
+.repository-delete-dialog p {
+  margin: 0;
+}

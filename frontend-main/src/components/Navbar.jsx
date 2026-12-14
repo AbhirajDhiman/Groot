@@ -1,19 +1,43 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { GitBranch, Plus, User, LogOut, ChevronDown, LayoutDashboard } from 'lucide-react';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Plus, User, LogOut, ChevronDown, LayoutDashboard } from 'lucide-react';
+import { API_BASE_URL, authHeaders, avatarUrl } from '../config/api';
 import { useAuth } from '../authContext';
 import { Avatar } from './ui';
-import './navbar.css';
+import Notifications from './Notifications';
+import './Navbar.css';
 
 const Navbar = () => {
   const { currentUser, setCurrentUser } = useAuth();
+  const location = useLocation();
   const navigate = useNavigate();
+  const [account, setAccount] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
   const triggerRef = useRef(null);
 
-  // Derive display name: currentUser holds the userId string
-  const displayName = currentUser || 'User';
+  const displayName = account?.id === currentUser ? account.username : '';
+  useEffect(() => {
+    if (!currentUser) return;
+    const controller = new AbortController();
+    fetch(`${API_BASE_URL}/userProfile/${currentUser}`, {
+      headers: authHeaders(),
+      signal: controller.signal,
+    }).then((response) => {
+      if (response.ok) return response.json();
+    }).then((user) => {
+      if (user?.username) setAccount({ id: currentUser, username: user.username, avatarVersion: user.avatarVersion });
+    }).catch((error) => {
+      if (error.name !== 'AbortError') console.error('Could not load account name', error);
+    });
+    return () => controller.abort();
+  }, [currentUser]);
+
+  useEffect(() => {
+    const updateAvatar = (event) => setAccount((user) => user && { ...user, avatarVersion: event.detail });
+    window.addEventListener('groot:avatar', updateAvatar);
+    return () => window.removeEventListener('groot:avatar', updateAvatar);
+  }, []);
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -49,78 +73,91 @@ const Navbar = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('userId');
     setCurrentUser(null);
-    window.location.href = '/auth';
+    setMenuOpen(false);
+    navigate('/', { replace: true });
   };
 
   return (
     <header className="navbar" role="banner">
       <div className="navbar__inner">
         {/* Brand */}
-        <Link to="/" className="navbar__brand" aria-label="Groot home">
-          <GitBranch className="navbar__logo-icon" aria-hidden="true" />
+        <Link
+          to={currentUser ? '/dashboard' : '/'}
+          reloadDocument={Boolean(currentUser && /^\/dashboard\/?$/i.test(location.pathname))}
+          className="navbar__brand"
+          aria-label={currentUser ? 'Groot dashboard' : 'Groot home'}
+        >
+          <img className="navbar__logo-icon" src="/groot-mark.svg" alt="" />
           <span className="navbar__wordmark">groot</span>
         </Link>
 
         {/* Right-side actions */}
         <nav className="navbar__actions" aria-label="Primary navigation">
-          <Link to="/" className="navbar__nav-link" aria-label="Dashboard">
-            <LayoutDashboard size={16} aria-hidden="true" />
-            <span className="navbar__nav-link-label">Dashboard</span>
-          </Link>
+          <NavLink to="/explore" className="navbar__nav-link navbar__explore">Explore</NavLink>
+          {currentUser ? <>
+            <NavLink to="/dashboard" className="navbar__nav-link" aria-label="Dashboard">
+              <LayoutDashboard size={16} aria-hidden="true" />
+              <span className="navbar__nav-link-label">Dashboard</span>
+            </NavLink>
 
-          <Link to="/create" className="navbar__nav-link" aria-label="New repository">
-            <Plus size={16} aria-hidden="true" />
-            <span className="navbar__nav-link-label">New</span>
-          </Link>
+            {location.pathname !== '/dashboard' && <Link to="/create" className="navbar__nav-link" aria-label="New repository">
+              <Plus size={16} aria-hidden="true" />
+              <span className="navbar__nav-link-label">New</span>
+            </Link>}
 
-          {/* User dropdown */}
-          <div className="navbar__dropdown-wrapper">
-            <button
-              ref={triggerRef}
-              className="navbar__user-btn"
-              onClick={() => setMenuOpen((o) => !o)}
-              aria-haspopup="true"
-              aria-expanded={menuOpen}
-              aria-label="User menu"
-            >
-              <Avatar name={displayName} size="sm" />
-              <ChevronDown size={14} aria-hidden="true" />
-            </button>
+            <Notifications key={currentUser} />
 
-            {menuOpen && (
-              <div
-                ref={menuRef}
-                className="navbar__dropdown"
-                role="menu"
-                aria-label="User options"
+            {/* User dropdown */}
+            <div className="navbar__dropdown-wrapper">
+              <button
+                ref={triggerRef}
+                className="navbar__user-btn"
+                onClick={() => setMenuOpen((o) => !o)}
+                aria-haspopup="true"
+                aria-expanded={menuOpen}
+                aria-label="User menu"
               >
-                <div className="navbar__dropdown-header">
-                  <span className="navbar__dropdown-username">{displayName}</span>
+                {displayName ? <Avatar name={displayName} src={avatarUrl(currentUser, account?.avatarVersion)} size="sm" /> : <User size={18} aria-hidden="true" />}
+                <ChevronDown size={14} aria-hidden="true" />
+              </button>
+
+              {menuOpen && (
+                <div
+                  ref={menuRef}
+                  className="navbar__dropdown"
+                  role="menu"
+                  aria-label="User options"
+                >
+                  <div className="navbar__dropdown-header">
+                    <span className="navbar__dropdown-username">{displayName || 'Your account'}</span>
+                  </div>
+
+                  <Link
+                    to="/profile"
+                    className="navbar__dropdown-item"
+                    role="menuitem"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    <User size={14} aria-hidden="true" />
+                    Profile
+                  </Link>
+
+                  <div className="navbar__dropdown-divider" role="separator" />
+
+                  <button
+                    className="navbar__dropdown-item navbar__dropdown-item--danger"
+                    role="menuitem"
+                    onClick={handleLogout}
+                  >
+                    <LogOut size={14} aria-hidden="true" />
+                    Sign out
+                  </button>
                 </div>
-
-                <Link
-                  to="/profile"
-                  className="navbar__dropdown-item"
-                  role="menuitem"
-                  onClick={() => setMenuOpen(false)}
-                >
-                  <User size={14} aria-hidden="true" />
-                  Profile
-                </Link>
-
-                <div className="navbar__dropdown-divider" role="separator" />
-
-                <button
-                  className="navbar__dropdown-item navbar__dropdown-item--danger"
-                  role="menuitem"
-                  onClick={handleLogout}
-                >
-                  <LogOut size={14} aria-hidden="true" />
-                  Sign out
-                </button>
-              </div>
-            )}
-          </div>
+              )}
+            </div>
+          </> : (
+            <Link to="/auth" state={{ returnTo: location.pathname }} className="navbar__nav-link">Sign in</Link>
+          )}
         </nav>
       </div>
     </header>

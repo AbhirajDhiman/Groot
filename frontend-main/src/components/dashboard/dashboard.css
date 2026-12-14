@@ -8,7 +8,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
-  margin-bottom: var(--space-6);
+  margin-bottom: var(--space-4);
   flex-wrap: wrap;
 }
 
@@ -23,7 +23,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  margin-bottom: var(--space-6);
+  margin-bottom: var(--space-4);
   flex-wrap: wrap;
 }
 
@@ -31,7 +31,7 @@
   position: relative;
   flex: 1;
   min-width: 200px;
-  max-width: 420px;
+  max-width: 100%;
 }
 
 .dashboard__search-icon {
@@ -102,7 +102,7 @@
 /* --- Repo grid --- */
 .repo-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr));
   gap: var(--space-3);
 }
 
@@ -110,8 +110,8 @@
 .repo-card {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-5) var(--space-6);
+  gap: var(--space-2);
+  padding: var(--space-4);
   background-color: var(--color-surface-1);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
@@ -160,7 +160,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  margin-top: var(--space-1);
+
 }
 
 .repo-card__meta-item {
@@ -192,17 +192,7 @@
 }
 
 /* --- Responsive --- */
-@media (min-width: 768px) {
-  .repo-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
 @media (max-width: 600px) {
-  .dashboard__header {
-    flex-direction: column;
-    align-items: flex-start;
-  }
   .dashboard__toolbar {
     flex-direction: column;
     align-items: stretch;
@@ -210,4 +200,30 @@
   .dashboard__search-wrapper {
     max-width: 100%;
   }
+}
+
+.repo-card__commit {
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--color-border);
+  overflow-wrap: anywhere;
+}
+
+.repo-card__commit div {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.repo-card__commit svg {
+  flex-shrink: 0;
+}
+
+.repo-card__commit small {
+  color: var(--color-text-secondary);
+}
+
+.dashboard__notice {
+  margin-bottom: var(--space-3);
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
 }

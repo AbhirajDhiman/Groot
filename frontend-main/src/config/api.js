@@ -1,7 +1,10 @@
-/**
- * Groot Frontend API Configuration
- * Defaults to backend port 3000, configurable via VITE_API_URL environment variable.
- */
-export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+export const API_BASE_URL = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '');
 
-export default API_BASE_URL;
+export function authHeaders() {
+  const token = localStorage.getItem('token');
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+export function avatarUrl(id, version) {
+  return id && version ? `${API_BASE_URL}/users/${id}/avatar?v=${version}` : undefined;
+}

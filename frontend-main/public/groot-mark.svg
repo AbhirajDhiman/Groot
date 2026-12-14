@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">Groot version control</title>
+  <defs>
+    <linearGradient id="branch" x1="14" y1="11" x2="50" y2="54" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#B6A4FF"/>
+      <stop offset="1" stop-color="#8061FF"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="#211739"/>
+  <path d="M27 48V20m0 17c0-9 6-15 15-15M27 40c0-5-4-9-9-9"
+        fill="none" stroke="url(#branch)" stroke-width="4" stroke-linecap="round"/>
+  <g fill="#211739" stroke="url(#branch)" stroke-width="3.5">
+    <circle cx="27" cy="49" r="5"/>
+    <circle cx="27" cy="16" r="5"/>
+    <circle cx="45" cy="22" r="5"/>
+    <circle cx="16" cy="31" r="4"/>
+  </g>
+</svg>

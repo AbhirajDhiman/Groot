@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { GitBranch, AlertCircle } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { AlertCircle, Check } from 'lucide-react';
 import axios from 'axios';
 import { useAuth } from '../../authContext';
 import { API_BASE_URL } from '../../config/api';
@@ -12,16 +12,41 @@ const Signup = () => {
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [website, setWebsite] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [availability, setAvailability] = useState(null);
+  const handle = username.trim();
+  const validHandle = /^[a-z0-9][a-z0-9_-]{2,38}$/i.test(handle);
+  const status = availability?.handle === handle ? availability.status : null;
+
+  useEffect(() => {
+    if (!validHandle) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const { data } = await axios.get(`${API_BASE_URL}/users/username-availability`, {
+          params: { username: handle }, signal: controller.signal,
+        });
+        setAvailability({ handle, status: data.available ? 'available' : 'taken' });
+      } catch (err) {
+        if (!axios.isCancel(err)) setAvailability({ handle, status: 'unavailable' });
+      }
+    }, 300);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [handle, validHandle]);
+  const { state } = useLocation();
   const { setCurrentUser } = useAuth();
 
   const handleSignup = async (e) => {
     e.preventDefault();
     setError('');
 
-    if (!username || !email || !password) {
-      setError('Please fill in all fields.');
+    if (!validHandle || !email.trim() || password.length < 8 || status === 'taken') {
+      setError('Enter an available username, email address, and password of at least 8 characters.');
       return;
     }
 
@@ -30,8 +55,9 @@ const Signup = () => {
       const res = await axios.post(`${API_BASE_URL}/signup`, {
         email: email,
         password: password,
-        username: username,
-      });
+        username: handle,
+        website,
+      }, { timeout: 15000 });
 
       localStorage.setItem('token', res.data.token);
       localStorage.setItem('userId', res.data.userId);
@@ -39,9 +65,8 @@ const Signup = () => {
       setCurrentUser(res.data.userId);
       setLoading(false);
 
-      window.location.href = '/';
     } catch (err) {
-      console.error(err);
+      if (err.response?.data?.field === 'username') setAvailability({ handle, status: 'taken' });
       const message =
         err.response?.data?.error || 'Signup failed. Please check your details.';
       setError(message);
@@ -52,8 +77,8 @@ const Signup = () => {
   return (
     <div className="auth-page">
       {/* Brand */}
-      <Link to="/auth" className="auth-page__brand" aria-label="Groot home">
-        <GitBranch className="auth-page__brand-icon" aria-hidden="true" />
+      <Link to="/" className="auth-page__brand" aria-label="Groot home">
+        <img className="auth-page__brand-icon" src="/groot-mark.svg" alt="" />
         <span className="auth-page__brand-name">groot</span>
       </Link>
 
@@ -77,6 +102,10 @@ const Signup = () => {
             autoComplete="username"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
+            maxLength={39}
+            hint={status === 'available' ? <span className="auth-handle-available" role="status"><Check size={14} aria-hidden="true" /> Username available</span> :
+              status === 'unavailable' ? 'Availability will be checked on signup.' : '3–39 letters, numbers, hyphens, or underscores.'}
+            error={status === 'taken' ? 'This username is taken.' : undefined}
             required
             disabled={loading}
             mono
@@ -106,8 +135,12 @@ const Signup = () => {
             disabled={loading}
           />
 
+          <div className="auth-form-trap" aria-hidden="true">
+            <label htmlFor="signup-website">Leave this blank</label>
+            <input id="signup-website" name="website" value={website} onChange={(event) => setWebsite(event.target.value)} tabIndex={-1} autoComplete="off" />
+          </div>
           <div className="auth-card__submit">
-            <Button type="submit" full loading={loading} disabled={loading}>
+            <Button type="submit" full loading={loading} disabled={loading || status === 'taken'}>
               {loading ? 'Creating account…' : 'Create account'}
             </Button>
           </div>
@@ -117,7 +150,7 @@ const Signup = () => {
       {/* Footer */}
       <div className="auth-footer">
         Already have an account?{' '}
-        <Link to="/auth">Sign in</Link>
+        <Link to="/auth" state={state}>Sign in</Link>
       </div>
     </div>
   );

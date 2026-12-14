@@ -20,6 +20,7 @@ const IssueSchema = new Schema(
       type: Schema.Types.ObjectId,
       ref: "Repository",
       required: true,
+      index: true,
     },
   },
   { timestamps: true }

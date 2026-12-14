@@ -1,7 +1,12 @@
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 
-const JWT_SECRET = process.env.JWT_SECRET_KEY || 'groot-secret-jwt-key-2026';
+const configuredSecret = process.env.JWT_SECRET_KEY;
+if (process.env.NODE_ENV === 'production' && (!configuredSecret || Buffer.byteLength(configuredSecret) < 32 ||
+    ['groot-secret-jwt-key-2026', 'groot_super_secret_jwt_key_2026'].includes(configuredSecret))) {
+  throw new Error('Set a strong JWT_SECRET_KEY before starting Groot in production.');
+}
+const JWT_SECRET = configuredSecret || 'groot-secret-jwt-key-2026';
 
 let bcrypt = null;
 try {
@@ -49,14 +54,14 @@ async function comparePassword(plainPassword, hashedPassword) {
  * Generates a signed JWT token.
  */
 function generateToken(payload, expiresIn = '24h') {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn });
+  return jwt.sign(payload, JWT_SECRET, { expiresIn, algorithm: 'HS256' });
 }
 
 /**
  * Verifies a JWT token.
  */
 function verifyToken(token) {
-  return jwt.verify(token, JWT_SECRET);
+  return jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
 }
 
 module.exports = {

@@ -24,6 +24,15 @@ const RepositorySchema = new Schema(
       ref: "User",
       required: true,
     },
+    collaborators: [{ type: Schema.Types.ObjectId, ref: "User", select: false }],
+    contributors: [{ type: Schema.Types.ObjectId, ref: "User", select: false }],
+    invitations: {
+      type: [{
+        recipient: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+        createdAt: { type: Date, default: Date.now },
+      }],
+      select: false,
+    },
     issues: [
       {
         type: Schema.Types.ObjectId,
@@ -33,6 +42,8 @@ const RepositorySchema = new Schema(
   },
   { timestamps: true }
 );
+
+RepositorySchema.index({ "invitations.recipient": 1 });
 
 const Repository = mongoose.model("Repository", RepositorySchema);
 module.exports = Repository;

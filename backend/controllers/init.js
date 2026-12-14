@@ -35,12 +35,16 @@ async function initRepo(targetDir = process.cwd()) {
     await fs.mkdir(commitsPath, { recursive: true });
     await fs.mkdir(stagingPath, { recursive: true });
 
-    // Initialize config.json
-    await writeJson(path.join(repoPath, 'config.json'), {
-      bucket: process.env.S3_BUCKET || 'groot-default-bucket',
-      version: '1.0.0',
-      initializedAt: new Date().toISOString(),
-    });
+    const configPath = path.join(repoPath, 'config.json');
+    try {
+      await fs.writeFile(configPath, JSON.stringify({
+        bucket: process.env.S3_BUCKET,
+        version: '1.0.0',
+        initializedAt: new Date().toISOString(),
+      }, null, 2), { flag: 'wx' });
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+    }
 
     // Initialize empty commit log and HEAD pointer if not already present
     const headFile = path.join(repoPath, 'HEAD');

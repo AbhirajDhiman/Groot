@@ -2,19 +2,35 @@ const mongoose = require('mongoose');
 const Repository = require('../models/repoModel');
 const User = require('../models/userModel');
 const Issue = require('../models/issueModel');
+const Commit = require('../models/commitModel');
+const { withLatestCommit } = require('../utils/repositoryCommits');
+const readableRepositories = require('../utils/repositoryAccess');
+
+async function withRepositoryIssues(repositories) {
+  if (!repositories.length) return repositories;
+  const issues = await Issue.find({ repository: { $in: repositories.map((repo) => repo._id) } }).lean();
+  const byRepository = new Map(repositories.map((repo) => [String(repo._id), []]));
+  for (const issue of issues) byRepository.get(String(issue.repository)).push(issue);
+  return repositories.map((repo) => ({ ...repo, issues: byRepository.get(String(repo._id)) }));
+}
+
 
 /**
  * Creates a new remote repository entry in Groot.
  */
 async function createRepository(req, res) {
-  const { owner, name, description, visibility, content, issues } = req.body;
+  const { name, description, visibility, content, issues } = req.body || {};
 
   try {
     if (!name || typeof name !== 'string' || name.trim().length === 0) {
       return res.status(400).json({ error: 'Repository name is required' });
     }
 
-    const ownerId = owner || (req.user && req.user.id);
+    if (issues !== undefined && (!Array.isArray(issues) || issues.length)) {
+      return res.status(400).json({ error: 'Create issues from the repository after it has been saved.' });
+    }
+
+    const ownerId = req.user.id;
     if (!ownerId || !mongoose.Types.ObjectId.isValid(ownerId)) {
       return res.status(400).json({ error: 'Valid Owner User ID is required' });
     }
@@ -35,7 +51,6 @@ async function createRepository(req, res) {
       visibility: visibility !== undefined ? visibility : true,
       owner: ownerId,
       content: Array.isArray(content) ? content : [],
-      issues: Array.isArray(issues) ? issues : [],
     });
 
     const savedRepo = await newRepository.save();
@@ -60,11 +75,10 @@ async function createRepository(req, res) {
  */
 async function getAllRepositories(req, res) {
   try {
-    const repositories = await Repository.find({})
-      .populate('owner', 'username email')
-      .populate('issues');
+    const repositories = await Repository.find({ visibility: true })
+      .populate('owner', 'username avatarVersion').lean();
 
-    res.json(repositories);
+    res.json(await withLatestCommit(await withRepositoryIssues(repositories)));
   } catch (err) {
     console.error('Error fetching repositories:', err);
     res.status(500).json({ error: 'Server error fetching repositories', details: err.message });
@@ -82,15 +96,32 @@ async function fetchRepositoryById(req, res) {
       return res.status(400).json({ error: 'Invalid Repository ID format' });
     }
 
-    const repository = await Repository.findById(id)
-      .populate('owner', 'username email')
-      .populate('issues');
+    const repository = await Repository.findOne({ _id: id, ...readableRepositories(req.user?.id) })
+      .select('+collaborators +contributors')
+      .populate('owner', 'username avatarVersion');
 
     if (!repository) {
       return res.status(404).json({ error: 'Repository not found' });
     }
 
-    res.json(repository);
+    const result = repository.toObject();
+    const isOwner = String(repository.owner?._id) === req.user?.id;
+    const contributors = new Set(repository.contributors.map(String));
+    const isCollaborator = repository.collaborators.some((id) => String(id) === req.user?.id);
+    result.canCommit = isOwner || (isCollaborator && contributors.has(req.user.id));
+    delete result.collaborators;
+    delete result.contributors;
+    if (isOwner) {
+      const access = await Repository.findById(id).select('+collaborators +invitations')
+        .populate('collaborators', 'username avatarVersion')
+        .populate('invitations.recipient', 'username avatarVersion');
+      result.collaborators = (access?.collaborators || []).map((user) => ({
+        ...user.toObject(), canCommit: contributors.has(String(user._id)),
+      }));
+      result.invitations = (access?.invitations || []).filter(({ recipient }) => recipient);
+    }
+    const [response] = await withRepositoryIssues([result]);
+    res.json(response);
   } catch (err) {
     console.error('Error fetching repository:', err);
     res.status(500).json({ error: 'Server error fetching repository', details: err.message });
@@ -108,15 +139,15 @@ async function fetchRepositoryByName(req, res) {
       return res.status(400).json({ error: 'Repository name parameter is required' });
     }
 
-    const repository = await Repository.findOne({ name: name.trim() })
-      .populate('owner', 'username email')
-      .populate('issues');
+    const repository = await Repository.findOne({ name: name.trim(), ...readableRepositories(req.user?.id) })
+      .populate('owner', 'username avatarVersion');
 
     if (!repository) {
       return res.status(404).json({ error: `Repository "${name}" not found` });
     }
 
-    res.json(repository);
+    const [response] = await withRepositoryIssues([repository.toObject()]);
+    res.json(response);
   } catch (err) {
     console.error('Error fetching repository by name:', err);
     res.status(500).json({ error: 'Server error fetching repository', details: err.message });
@@ -134,14 +165,17 @@ async function fetchRepositoriesForCurrentUser(req, res) {
       return res.status(400).json({ error: 'Invalid User ID format' });
     }
 
-    const repositories = await Repository.find({ owner: userID })
-      .populate('owner', 'username email')
-      .populate('issues');
+    const includeShared = req.query.includeShared === 'true' && userID === req.user?.id;
+    const filter = includeShared
+      ? { $or: [{ owner: userID }, { collaborators: userID }] }
+      : { owner: userID, ...readableRepositories(req.user?.id) };
+    const repositories = await Repository.find(filter)
+      .populate('owner', 'username avatarVersion').lean();
 
     res.json({
       message: 'Repositories fetched successfully',
       count: repositories.length,
-      repositories,
+      repositories: await withLatestCommit(await withRepositoryIssues(repositories)),
     });
   } catch (err) {
     console.error('Error fetching user repositories:', err);
@@ -161,7 +195,7 @@ async function updateRepositoryById(req, res) {
       return res.status(400).json({ error: 'Invalid Repository ID format' });
     }
 
-    const repository = await Repository.findById(id);
+    const repository = await Repository.findOne({ _id: id, owner: req.user.id });
     if (!repository) {
       return res.status(404).json({ error: 'Repository not found' });
     }
@@ -201,7 +235,7 @@ async function toggleVisibilityById(req, res) {
       return res.status(400).json({ error: 'Invalid Repository ID format' });
     }
 
-    const repository = await Repository.findById(id);
+    const repository = await Repository.findOne({ _id: id, owner: req.user.id });
     if (!repository) {
       return res.status(404).json({ error: 'Repository not found' });
     }
@@ -224,33 +258,71 @@ async function toggleVisibilityById(req, res) {
  */
 async function deleteRepositoryById(req, res) {
   const { id } = req.params;
+  if (!mongoose.isObjectIdOrHexString(id)) {
+    return res.status(400).json({ error: 'Invalid repository ID.' });
+  }
 
   try {
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      return res.status(400).json({ error: 'Invalid Repository ID format' });
+    const owner = req.user.id;
+    const repository = await Repository.findOne({ _id: id, owner }).select('name').lean();
+    if (!repository) return res.status(404).json({ error: 'Repository not found.' });
+    if (req.body?.confirmation !== `delete ${repository.name}`) {
+      return res.status(400).json({ error: 'Type the exact confirmation phrase to delete this repository.' });
     }
 
-    const repository = await Repository.findByIdAndDelete(id);
-    if (!repository) {
-      return res.status(404).json({ error: 'Repository not found' });
+    const filter = { _id: id, owner, name: repository.name };
+    const remove = (session) => Repository.findOneAndDelete(filter, { session }).collation({ locale: 'simple' });
+    const cleanups = [
+      (session) => User.updateMany(
+        { $or: [{ repositories: id }, { starRepos: id }] },
+        { $pull: { repositories: id, starRepos: id } },
+        { session },
+      ),
+      (session) => Issue.deleteMany({ repository: id }, { session }),
+      (session) => Commit.deleteMany({ repository: id }, { session }),
+    ];
+
+    // A standalone development MongoDB cannot run a multi-document transaction.
+    const topology = await mongoose.connection.db.admin().command({ hello: 1 });
+    let removed;
+    let cleanupIncomplete = false;
+    if (topology.setName || topology.msg === 'isdbgrid') {
+      await mongoose.connection.transaction(async (session) => {
+        removed = await remove(session);
+        if (removed) for (const cleanup of cleanups) await cleanup(session);
+      });
+    } else {
+      removed = await remove();
+      if (removed) {
+        const results = await Promise.allSettled(cleanups.map((cleanup) => cleanup()));
+        cleanupIncomplete = results.some(({ status }) => status === 'rejected');
+        if (cleanupIncomplete) console.error('Repository deletion left related records to clean up', id);
+      }
     }
 
-    // Clean up owner's reference
-    await User.findByIdAndUpdate(repository.owner, {
-      $pull: { repositories: repository._id },
-    });
-
-    // Delete associated issues
-    await Issue.deleteMany({ repository: repository._id });
-
-    res.json({ message: 'Repository and associated issues deleted successfully!' });
-  } catch (err) {
-    console.error('Error deleting repository:', err);
-    res.status(500).json({ error: 'Server error deleting repository', details: err.message });
+    if (!removed) return res.status(409).json({ error: 'The repository changed. Refresh it and try again.' });
+    res.json({ message: 'Repository deleted.', cleanupIncomplete });
+  } catch (error) {
+    console.error('Repository deletion failed', error.name);
+    res.status(500).json({ error: 'Could not delete the repository.' });
   }
 }
 
+async function removeCollaborator(req, res) {
+  const { id, userId } = req.params;
+  if (!mongoose.isValidObjectId(id) || !mongoose.isValidObjectId(userId)) {
+    return res.status(400).json({ error: 'A repository ID and a user ID are required' });
+  }
+  const result = await Repository.updateOne(
+    { _id: id, owner: req.user.id },
+    { $pull: { collaborators: userId, contributors: userId } },
+  );
+  if (!result.matchedCount) return res.status(404).json({ error: 'Repository not found' });
+  res.sendStatus(204);
+}
+
 module.exports = {
+  removeCollaborator,
   createRepository,
   getAllRepositories,
   fetchRepositoryById,

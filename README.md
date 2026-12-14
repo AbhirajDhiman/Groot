@@ -127,10 +127,10 @@ Groot reads configuration from `Groot/backend/.env`. A template is provided belo
 PORT=3000
 
 # Database Connection (MongoDB)
-MONGO_URI=mongodb://localhost:27017/groot
+MONGO_URI=mongodb://127.0.0.1:27017/groot
 
 # Security & Authentication
-JWT_SECRET_KEY=groot_super_secret_jwt_key_2026
+JWT_SECRET_KEY=replace-with-a-random-secret-of-at-least-32-bytes
 
 # Version Control Defaults
 GROOT_AUTHOR="Groot Developer"
@@ -146,32 +146,64 @@ AWS_SECRET_ACCESS_KEY=your_aws_secret_access_key
 
 ## 🚀 Quick Start
 
-### 1. Installation
-
-Clone the repository and install dependencies in the backend:
+Install both packages from the repository root and make sure the MongoDB instance configured in `backend/.env` is running.
 
 ```bash
-cd Groot/backend
-npm install
+npm ci --prefix backend
+npm ci --prefix frontend-main
 ```
 
-### 2. Run Test Suite
+### Development
 
-Verify that all VCS operations and API modules are fully operational:
+Run the backend and frontend in separate terminals from the repository root.
 
 ```bash
-npm test
+npm run backend
 ```
 
-### 3. Start the Backend Server
+```bash
+npm run frontend
+```
 
-Launch the HTTP API and Socket.io server (defaults to port 3000):
+Open `http://localhost:5173`. Vite forwards `/api` to the backend using `PORT` from the environment or `backend/.env` (default `3000`). If you change the backend port through an environment variable, use the same value in both terminals.
+
+### Serve the built app
 
 ```bash
+npm run build
 npm start
-# or
-node server.js start
 ```
+
+Open `http://localhost:3000` or use your configured port. Express serves the React app and `/api` on the same origin. The frontend defaults to `/api`. Set `VITE_API_URL` before building only if you deploy the API on a separate origin.
+
+Run `npm test` from the repository root to check the backend.
+
+Production startup (`NODE_ENV=production`) requires a configured JWT signing secret and a working MongoDB connection. The server waits for the username uniqueness index before accepting requests. New usernames are unique regardless of letter case, and existing names keep their display casing. If an older database contains case-equivalent names, resolve the affected accounts before building the unique index.
+
+The legacy `/api/vcs/*` endpoints operate on the server workspace. They are off by default and only available for local development with `GROOT_ENABLE_LOCAL_VCS_HTTP=1`. The authenticated repository-scoped API is the production path for shared commits.
+
+### Authentication and abuse controls
+
+Groot uses shared MongoDB rate counters across backend instances. It limits sign-in by IP and by IP plus username or email, limits signups and public lookups by IP, and limits invitation and other write bursts by account. A blocked request returns HTTP 429 with `Retry-After`. Signups also include a hidden field to catch simple form bots.
+
+Set `GROOT_TRUST_PROXY` to the trusted proxy addresses or CIDRs only when deploying behind a proxy that replaces incoming forwarded headers. The default uses the socket address. Use `GROOT_WEB_ORIGINS` for a comma-separated production CORS allowlist if the frontend is on a different origin, and `GROOT_API_ORIGIN` if the built frontend connects to a separate API origin. Production responses set browser security headers, and HTTPS responses send HSTS. Use an edge rate limiter for volumetric traffic.
+
+Change passwords from the profile. The current password is required, and a successful change invalidates existing sessions and replaces the token in the active browser.
+
+### Repository history and collaboration
+
+Use **New commit** to save a file revision to a Groot web repository. Published commits appear in Recent commits and count toward the signed-in author's profile activity. To publish from the local CLI, set `GROOT_REPOSITORY_ID` to the ID in the repository URL and provide your Groot bearer token in the local `GROOT_TOKEN` environment variable. The default API origin is `http://127.0.0.1:3000`. Set `GROOT_API_URL` to the HTTPS origin for a remote instance.
+
+A local commit can also be published explicitly by running the following from its workspace with the Groot CLI available. Retrying the same local commit for a given web repository only counts it once.
+
+```bash
+groot publish-commit <repository-id> [local-commit-id]
+```
+
+The web history shows file paths for all published revisions and previews small UTF-8 text files. Two collaborators can commit to different files independently. If a file changed since it was opened, Groot keeps the draft and shows the latest revision so the author can merge the changes before retrying. Retries of the same save do not create another commit.
+
+CLI publishing compares each changed file with its previous local snapshot and rejects a publication when that starting version differs from the web repository. The local commit remains available in the CLI. Use the web editor to reconcile competing edits. Repository owners can send invitations under **Sharing and access**. Recipients accept or decline through the notification bell. Owners and collaborators who accept an invitation can commit or open a private repository. Existing read-only collaborators keep their view access.
+
 
 ---
 
@@ -248,16 +280,24 @@ node server.js revert 8f2a1b9c-4e89-4d3a-b8e1-512c198f2441
 ```
 
 ### 8. Push to Cloud Storage (`push`)
-Uploads commit snapshots, history logs, and HEAD pointers to AWS S3.
+
+Choose a shared remote name and use the same S3 bucket and name in each workspace. Groot stores each repository under its own S3 prefix. A commit manifest becomes visible after its file objects have been uploaded, and another push cannot overwrite that manifest.
+
 ```bash
-node server.js push
+node server.js push --remote team-project
 ```
 
+Set `GROOT_S3_REMOTE` or `remote` in `.groot/config.json` to use a default name. Staging skips environment files such as `.env` and `.env.production`. Template files such as `.env.example` can still be staged. Push rejects any older snapshot containing an environment file before uploading it.
+
 ### 9. Pull from Cloud Storage (`pull`)
-Downloads remote commit snapshots and metadata from AWS S3.
+
 ```bash
-node server.js pull
+node server.js pull --remote team-project
 ```
+
+Pull verifies file checksums and updates stored history inside `.groot`. It fast-forwards the local HEAD when the remote has a single descendant tip. If the histories have diverged, it keeps the local HEAD and reports the remote tips. Use `groot log` to inspect both histories and reconcile the working files before committing. Pull does not apply files to the working tree.
+
+For older bucket-root data, use `node server.js pull --legacy` from a workspace with the old bucket selected and no remote configured. Then push those snapshots to a named remote. Legacy keys stay readable for migration.
 
 ### 10. Start Server Daemon (`start`)
 Starts the Express REST API and Socket.io server.

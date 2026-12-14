@@ -1,0 +1,42 @@
+.groot-home {
+  --home-surface: #291b46;
+  --home-deep: #171023;
+  --home-accent: #b7a0ff;
+  --home-text: #fbf8ff;
+  --home-muted: #e4daf9;
+  --home-border: #8e74c5;
+  min-height: 100vh;
+  background: var(--home-deep);
+}
+
+.groot-home__header {
+  background: var(--home-surface);
+  color: var(--home-text);
+}
+
+.groot-home__nav,
+.groot-home__brand {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.groot-home__nav {
+  justify-content: space-between;
+  max-width: 1280px;
+  margin: 0 auto;
+  min-height: 62px;
+  padding: 0.55rem clamp(1rem, 3.5vw, 3rem);
+}
+
+.groot-home__nav > a:last-child {
+  font-size: 0.9rem;
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+}
+
+.groot-home__brand {
+  font-family: var(--font-mono);
+  font-size: 1.35rem;
+  font-weight: 700;
+}

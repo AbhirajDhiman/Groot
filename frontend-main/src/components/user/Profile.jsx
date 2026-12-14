@@ -1,86 +1,34 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useNavigate } from 'react-router-dom';
-import { Globe, Lock, Clock, BookOpen, Users, LogOut } from 'lucide-react';
+import { BookOpen } from 'lucide-react';
 import axios from 'axios';
 import { useAuth } from '../../authContext';
-import { API_BASE_URL } from '../../config/api';
+import { API_BASE_URL, authHeaders, avatarUrl } from '../../config/api';
 import PageLayout from '../PageLayout';
-import { Avatar, Badge, Button, EmptyState, Skeleton } from '../ui';
+import { Avatar, Button, EmptyState, Skeleton } from '../ui';
+import RepoCard from '../dashboard/RepoCard';
+import RecentProfileCommits from './RecentProfileCommits';
+import ChangePassword from './ChangePassword';
+import ProfilePhoto from './ProfilePhoto';
 import HeatMapProfile from './HeatMap';
 import './profile.css';
 import '../dashboard/dashboard.css';
 
-/* ------------------------------------------------------------------ */
-/* Helpers (same as Dashboard)                                          */
-/* ------------------------------------------------------------------ */
-
-function timeAgo(dateStr) {
-  if (!dateStr) return null;
-  const diff = Date.now() - new Date(dateStr).getTime();
-  const minutes = Math.floor(diff / 60000);
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 30) return `${days}d ago`;
-  const months = Math.floor(days / 30);
-  return `${months}mo ago`;
-}
-
-/* ------------------------------------------------------------------ */
-/* Repo card (same shape as Dashboard)                                  */
-/* ------------------------------------------------------------------ */
-
-const ProfileRepoCard = ({ repo }) => {
-  const isPublic = repo.visibility === true || repo.visibility === 'public';
-  return (
-    <article className="repo-card">
-      <div className="repo-card__header">
-        <span className="repo-card__name">{repo.name}</span>
-        <Badge variant={isPublic ? 'public' : 'private'}>
-          {isPublic ? (
-            <><Globe size={10} aria-hidden="true" /> Public</>
-          ) : (
-            <><Lock size={10} aria-hidden="true" /> Private</>
-          )}
-        </Badge>
-      </div>
-      {repo.description && (
-        <p className="repo-card__description">{repo.description}</p>
-      )}
-      <div className="repo-card__meta">
-        {repo.updatedAt && (
-          <span className="repo-card__meta-item">
-            <Clock size={12} aria-hidden="true" />
-            {timeAgo(repo.updatedAt)}
-          </span>
-        )}
-      </div>
-    </article>
-  );
-};
-
-/* ------------------------------------------------------------------ */
-/* Profile                                                              */
-/* ------------------------------------------------------------------ */
-
 const Profile = () => {
-  const navigate = useNavigate();
   const [userDetails, setUserDetails] = useState({ username: 'Developer', email: '' });
   const [loading, setLoading] = useState(true);
-  const { setCurrentUser } = useAuth();
+  const [error, setError] = useState('');
+  const { currentUser: userId } = useAuth();
 
   useEffect(() => {
     const fetchUserDetails = async () => {
-      const userId = localStorage.getItem('userId');
       if (userId) {
         try {
-          const response = await axios.get(`${API_BASE_URL}/userProfile/${userId}`);
+          const response = await axios.get(`${API_BASE_URL}/userProfile/${userId}`, { headers: authHeaders() });
           setUserDetails(response.data);
         } catch (err) {
           console.error('Cannot fetch user details: ', err);
+          setError('Could not load your profile. Please try again.');
         } finally {
           setLoading(false);
         }
@@ -89,21 +37,14 @@ const Profile = () => {
       }
     };
     fetchUserDetails();
-  }, []);
-
-  const handleLogout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('userId');
-    setCurrentUser(null);
-    window.location.href = '/auth';
-  };
+  }, [userId]);
 
   const repos = userDetails.repositories || [];
   const following = userDetails.followedUsers || [];
 
   return (
     <PageLayout>
-      {loading ? (
+      {error ? <p role="alert">{error}</p> : loading ? (
         /* Loading skeleton */
         <div className="profile-layout">
           <div className="profile-sidebar profile-sidebar-skeleton">
@@ -139,7 +80,11 @@ const Profile = () => {
           {/* ---- Sidebar ---- */}
           <aside className="profile-sidebar">
             <div className="profile-avatar-wrapper">
-              <Avatar name={userDetails.username} size="2xl" />
+              <Avatar name={userDetails.username} size="2xl" src={avatarUrl(userDetails._id, userDetails.avatarVersion)} />
+              <ProfilePhoto onUploaded={(avatarVersion) => {
+                setUserDetails((user) => ({ ...user, avatarVersion }));
+                window.dispatchEvent(new CustomEvent('groot:avatar', { detail: avatarVersion }));
+              }} />
             </div>
 
             <div className="profile-info">
@@ -147,9 +92,6 @@ const Profile = () => {
               {userDetails.email && (
                 <p className="profile-email">{userDetails.email}</p>
               )}
-              <div className="profile-badge-row">
-                <Badge variant="accent">Groot User</Badge>
-              </div>
             </div>
 
             <div className="profile-stats">
@@ -163,22 +105,11 @@ const Profile = () => {
               </div>
             </div>
 
-            <div className="profile-actions">
-              <Link to="/">
-                <Button variant="secondary" full>
-                  <BookOpen size={15} aria-hidden="true" />
-                  View repositories
-                </Button>
-              </Link>
-              <Button variant="danger" full onClick={handleLogout} id="logout">
-                <LogOut size={15} aria-hidden="true" />
-                Sign out
-              </Button>
-            </div>
+            <ChangePassword userId={userId} />
           </aside>
 
           {/* ---- Main content ---- */}
-          <main className="profile-main">
+          <div className="profile-main">
             {/* Activity heatmap */}
             <section aria-label="Recent activity">
               <h2 className="profile-section-title">Activity</h2>
@@ -186,6 +117,8 @@ const Profile = () => {
                 <HeatMapProfile />
               </div>
             </section>
+
+            <RecentProfileCommits />
 
             {/* Repositories */}
             <section aria-label="Repositories">
@@ -207,12 +140,12 @@ const Profile = () => {
               ) : (
                 <div className="profile-repos">
                   {repos.map((repo, i) => (
-                    <ProfileRepoCard key={repo._id || i} repo={repo} />
+                    <RepoCard key={repo._id || i} repo={repo} />
                   ))}
                 </div>
               )}
             </section>
-          </main>
+          </div>
         </div>
       )}
     </PageLayout>

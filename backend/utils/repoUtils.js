@@ -1,5 +1,5 @@
 const fs = require('fs').promises;
-const fsSync = require('fs');
+const { randomUUID } = require('node:crypto');
 const path = require('path');
 
 const GROOT_DIR_NAMES = ['.groot', '.Groot'];
@@ -125,12 +125,44 @@ async function writeJson(filePath, data) {
 /**
  * Checks if a path is safely within the repository root to prevent path traversal.
  */
+function isEnvSecret(name) {
+  return /^\.env(?:$|\.)/i.test(name) && !/\.(?:example|sample|template)$/i.test(name);
+}
+
 function isSafePath(repoRoot, targetPath) {
   const resolved = path.resolve(repoRoot, targetPath);
   return resolved === repoRoot || resolved.startsWith(repoRoot + path.sep);
 }
 
+async function atomicWrite(filename, contents) {
+  const temp = `${filename}.${randomUUID()}.tmp`;
+  try {
+    await fs.writeFile(temp, contents, { flag: 'wx' });
+    await fs.rename(temp, filename);
+  } finally {
+    await fs.rm(temp, { force: true });
+  }
+}
+
+async function withRepositoryLock(grootDir, action) {
+  const lock = path.join(grootDir, 'write.lock');
+  try {
+    await fs.mkdir(lock);
+  } catch (error) {
+    if (error.code === 'EEXIST') throw new Error('This workspace is already being updated. Wait for the other Groot command.');
+    throw error;
+  }
+  try {
+    return await action();
+  } finally {
+    await fs.rmdir(lock);
+  }
+}
+
 module.exports = {
+  atomicWrite,
+  withRepositoryLock,
+  isEnvSecret,
   findRepoRoot,
   ensureRepoRoot,
   getRelativeFiles,

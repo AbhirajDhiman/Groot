@@ -1,90 +1,48 @@
-const fs = require('fs').promises;
-const path = require('path');
-const { S3_BUCKET, s3 } = require('../config/aws-config');
-const {
-  ensureRepoRoot,
-  getRelativeFiles,
-  readJson,
-} = require('../utils/repoUtils');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { ensureRepoRoot, isEnvSecret, withRepositoryLock } = require('../utils/repoUtils');
+const { commitIdPattern, localManifest, publishSnapshot, remoteFor } = require('../utils/s3Repository');
 
-/**
- * Pushes local commit snapshots and metadata to remote AWS S3 storage.
- */
-async function pushChanges() {
+async function pushChanges(options = {}) {
   try {
     const { grootDir } = await ensureRepoRoot();
-    const commitsPath = path.join(grootDir, 'commits');
-    const configPath = path.join(grootDir, 'config.json');
-
-    const repoConfig = (await readJson(configPath)) || {};
-    const targetBucket = repoConfig.bucket || S3_BUCKET;
-
-    if (!targetBucket) {
-      console.error('Error: No S3 bucket configured. Specify S3_BUCKET in .env or .groot/config.json');
-      return { success: false, error: 'No S3 bucket configured' };
-    }
-
-    const entries = await fs.readdir(commitsPath, { withFileTypes: true });
-    const commitDirs = entries.filter((e) => e.isDirectory()).map((e) => e.name);
-
-    if (commitDirs.length === 0) {
-      console.log('No commits found to push. Create a commit first using "groot commit <message>".');
-      return { success: false, error: 'No commits to push' };
-    }
-
-    console.log(`Pushing ${commitDirs.length} commit(s) to remote bucket: ${targetBucket}...`);
-
-    let uploadedCount = 0;
-    for (const commitId of commitDirs) {
-      const commitDirPath = path.join(commitsPath, commitId);
-      const commitFiles = await getRelativeFiles(commitDirPath, commitDirPath);
-
-      for (const relFile of commitFiles) {
-        const localPath = path.join(commitDirPath, relFile);
-        const data = await fs.readFile(localPath);
-        const remoteKey = `commits/${commitId}/${relFile}`;
-
-        await s3
-          .upload({
-            Bucket: targetBucket,
-            Key: remoteKey,
-            Body: data,
-          })
-          .promise();
-
-        uploadedCount++;
+    return await withRepositoryLock(grootDir, async () => {
+      const remote = await remoteFor(grootDir, options.remote);
+      if (!remote.prefix) throw new Error('Specify the shared repository name with --remote or GROOT_S3_REMOTE.');
+      const commitsDir = path.join(grootDir, 'commits');
+      const entries = await fs.readdir(commitsDir, { withFileTypes: true });
+      const manifests = new Map();
+      for (const entry of entries) {
+        if (entry.isDirectory() && commitIdPattern.test(entry.name)) {
+          manifests.set(entry.name, await localManifest(commitsDir, entry.name));
+        }
       }
-    }
 
-    // Push log.json and HEAD if present
-    const syncFiles = ['log.json', 'HEAD'];
-    for (const file of syncFiles) {
-      const filePath = path.join(grootDir, file);
-      try {
-        const content = await fs.readFile(filePath);
-        await s3
-          .upload({
-            Bucket: targetBucket,
-            Key: `metadata/${file}`,
-            Body: content,
-          })
-          .promise();
-      } catch {
-        // Optional file
+      for (const { files } of manifests.values()) {
+        if (files.some((file) => isEnvSecret(path.posix.basename(file.path)))) {
+          throw new Error('A local snapshot contains an environment file. Remove it from the history before pushing. Local snapshots were kept.');
+        }
       }
-    }
-
-    console.log(`Successfully pushed ${uploadedCount} object(s) across ${commitDirs.length} commit(s) to S3.`);
-    return { success: true, uploadedCount, commitCount: commitDirs.length };
-  } catch (err) {
-    if (err.code === 'NoSuchBucket') {
-      console.error(`Push failed: S3 bucket does not exist.`);
-    } else if (err.code === 'AccessDenied' || err.code === 'CredentialsError') {
-      console.error(`Push failed: AWS authentication failed. Check your AWS credentials in .env.`);
-    } else {
-      console.error('Error pushing changes to remote repository:', err.message);
-    }
-    return { success: false, error: err.message };
+      let uploadedCount = 0;
+      const published = new Set();
+      const visiting = new Set();
+      async function publish(id) {
+        if (published.has(id) || !manifests.has(id)) return;
+        if (visiting.has(id)) throw new Error('Local commit history contains a cycle.');
+        visiting.add(id);
+        const manifest = manifests.get(id);
+        await publish(manifest.metadata.parent);
+        uploadedCount += await publishSnapshot(remote, commitsDir, manifest);
+        visiting.delete(id);
+        published.add(id);
+      }
+      for (const id of manifests.keys()) await publish(id);
+      console.log(`Verified ${published.size} commit snapshots in S3 (${uploadedCount} new file objects).`);
+      return { success: true, uploadedCount, commitCount: published.size };
+    });
+  } catch (error) {
+    console.error('Push failed:', error.message);
+    return { success: false, error: error.message };
   }
 }
 

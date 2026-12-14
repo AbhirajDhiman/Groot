@@ -1,0 +1,68 @@
+.notifications {
+  position: relative;
+}
+
+.notifications__button {
+  position: relative;
+}
+
+.notifications__count {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 16px;
+  padding: 1px 4px;
+  border-radius: 12px;
+  font-size: 10px;
+  color: white;
+  background: #684be2;
+  text-align: center;
+}
+
+.notifications__panel {
+  position: absolute;
+  right: -2.75rem;
+  top: calc(100% + 0.6rem);
+  z-index: 20;
+  width: min(335px, calc(100vw - 1.5rem));
+  max-height: min(32rem, 75vh);
+  overflow: auto;
+  padding: 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-1);
+  box-shadow: 0 8px 22px #0005;
+  overflow-wrap: anywhere;
+}
+
+.notifications__panel h2 {
+  font-size: 1rem;
+  margin-bottom: 0.65rem;
+}
+
+.notifications__panel ul {
+  padding: 0;
+  list-style: none;
+}
+
+.notifications__panel li + li {
+  margin-top: 0.85rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.notifications__inviter,
+.notifications__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.notifications__inviter small {
+  display: block;
+  color: var(--color-text-secondary);
+}
+
+.notifications__actions {
+  margin-top: 0.6rem;
+}
