@@ -13,6 +13,7 @@ Groot provides full version control capabilities: tracking changes, staging file
 - [Internal Repository Structure (`.groot/`)](#-internal-repository-structure-groot)
 - [Configuration & Environment Variables](#-configuration--environment-variables)
 - [Quick Start](#-quick-start)
+- [Groot AI CLI](#groot-ai-cli)
 - [CLI Command Reference](#-cli-command-reference)
 - [REST API Specification](#-rest-api-specification)
   - [Authentication & Users](#authentication--users)
@@ -204,6 +205,62 @@ The web history shows file paths for all published revisions and previews small 
 
 CLI publishing compares each changed file with its previous local snapshot and rejects a publication when that starting version differs from the web repository. The local commit remains available in the CLI. Use the web editor to reconcile competing edits. Repository owners can send invitations under **Sharing and access**. Recipients accept or decline through the notification bell. Owners and collaborators who accept an invitation can commit or open a private repository. Existing read-only collaborators keep their view access.
 
+
+---
+
+## Groot AI CLI
+
+Use the installed `groot` CLI from a local Groot workspace. You can also run `node /path/to/Groot/backend/index.js ai --help` after installing the backend dependencies.
+
+### Configure a provider
+
+| Provider | Configuration |
+| --- | --- |
+| Gemini (default) | Set `GROOT_AI_MODEL` to a Gemini model that supports structured output. Supply your `GEMINI_API_KEY` through the shell or the ignored `backend/.env`. |
+| OpenAI | Set `GROOT_AI_PROVIDER=openai`, a structured-output model in `GROOT_AI_MODEL`, and `OPENAI_API_KEY`. |
+| Ollama | Set `GROOT_AI_PROVIDER=ollama` and the name of an installed local model in `GROOT_AI_MODEL`. The default address is `http://127.0.0.1:11434`. `OLLAMA_BASE_URL` supports loopback origins. |
+
+Use `--provider` and `--model` to override these settings for one run. `groot ai config` and `groot ai status` report readiness without showing key values. The optional limits are `GROOT_AI_MAX_CONTEXT_BYTES`, `GROOT_AI_MAX_OUTPUT_TOKENS`, `GROOT_AI_TIMEOUT_MS`, and `GROOT_AI_MAX_RETRIES`.
+
+### Try the commands
+
+```bash
+groot add src/app.js
+groot ai commit --dry-run
+groot ai review
+groot ai commit
+groot ai explain <commit-id>
+groot ai suggest --json
+```
+
+- `commit` offers accept, edit, regenerate and cancel. It creates a local commit only after interactive approval and checks that the staged bytes and HEAD still match the preview. JSON and dry-run mode produce suggestions without creating commits.
+- `review` inspects staged changes and checks returned paths and line ranges against the supplied excerpts. Use the findings as leads to verify during review.
+- `explain` accepts a full commit ID or unique prefix. It shows the recorded message and separates inferred intent.
+- `suggest` samples current workspace files and recent Groot history. It returns recommendations with file evidence, acceptance criteria and a suggested commit message.
+
+### Context and privacy
+
+```text
+Groot staging, snapshots or workspace
+        |
+        v
+Bounded context, path filters and redaction
+        |
+        v
+Chosen provider -> JSON schema and source checks -> CLI output
+                                                      |
+                                     Approved commit only
+                                                      v
+                                   Groot lock and commit engine
+```
+
+Cloud providers receive filtered context after the user consents for that run. In non-interactive mode, `--allow-external` records that consent. For sensitive repositories, choose an installed local Ollama model.
+
+Add a `.grootaiignore` at the workspace root to exclude paths from AI requests. It supports positive root-relative POSIX globs, basename globs and comment lines starting with `#`. For example, `internal/` excludes directories named `internal` and `/data/customer-*.csv` matches files under the root `data` directory. Built-in filters exclude environment files, known credential files, repository metadata, dependencies and build output. Text redaction covers common credential formats and configured credential values. It cannot identify every sensitive value.
+
+Groot stores only the files staged in each snapshot. The AI commands walk parent commits to find the latest previous version for each staged path. The scan is linear in the metadata entries inspected and stops when it resolves all candidate paths or reaches the initial commit. The stage fingerprint streams the staged bytes twice for an approved commit, once for the preview and once under the commit lock. Groot reports inputs omitted by the context limit. Staged file deletion is currently unsupported.
+
+Run `npm test` for the VCS, API and AI suites. The AI suite uses mocked providers. Commit splitting, merge conflict assistance and semantic history search are outside the first milestone.
 
 ---
 

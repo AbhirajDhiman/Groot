@@ -54,6 +54,15 @@ async function commitChanges(message, options = {}) {
         // HEAD may not exist yet
       }
 
+      if (options.expectedStagedState) {
+        const { captureStagedState } = require('../utils/stagedState');
+        const current = await captureStagedState(grootDir);
+        const expected = options.expectedStagedState;
+        if (current.head !== expected.head || current.fingerprint !== expected.fingerprint) {
+          throw new Error('Staging or HEAD changed since the AI preview. Your staged files were kept.');
+        }
+      }
+
       const commitID = uuidv4();
       const commitDir = path.join(commitsPath, commitID);
       const author =

@@ -300,6 +300,7 @@ const parser = yargs(hideBin(process.argv))
       process.exitCode = result.success ? 0 : 1;
     }
   )
+  .command('ai', 'Use AI with the current Groot workspace', (y) => require('./ai/cli').registerAiCommands(y))
   .help()
   .strict();
 
