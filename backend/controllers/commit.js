@@ -1,12 +1,11 @@
 const fs = require('fs').promises;
 const path = require('path');
-const { v4: uuidv4 } = require('uuid');
+const { createCommitMetadata, toLogEntry, writeCommitSnapshot } = require('../utils/commitSnapshot');
 const {
+  assertNoPendingMerge,
   ensureRepoRoot,
   getRelativeFiles,
-  copyDirectoryRecursive,
   readJson,
-  writeJson,
   withRepositoryLock,
   atomicWrite,
   isEnvSecret,
@@ -24,6 +23,7 @@ async function commitChanges(message, options = {}) {
   try {
     const { grootDir } = await ensureRepoRoot();
     return await withRepositoryLock(grootDir, async () => {
+      await assertNoPendingMerge(grootDir, 'creating a regular commit');
       const stagingPath = path.join(grootDir, 'staging');
       const commitsPath = path.join(grootDir, 'commits');
       const headFile = path.join(grootDir, 'HEAD');
@@ -63,27 +63,13 @@ async function commitChanges(message, options = {}) {
         }
       }
 
-      const commitID = uuidv4();
+      const commitMetadata = createCommitMetadata(message, stagedFiles, { author: options.author, parent: parentCommit });
+      const { commitID } = commitMetadata;
       const commitDir = path.join(commitsPath, commitID);
-      const author =
-        options.author ||
-        process.env.GROOT_AUTHOR ||
-        process.env.USER ||
-        'Groot Developer';
-
-      const commitMetadata = {
-        commitID,
-        message: message.trim(),
-        author,
-        date: new Date().toISOString(),
-        parent: parentCommit,
-        files: stagedFiles,
-      };
 
       const temporarySnapshot = await fs.mkdtemp(path.join(grootDir, 'snapshot-'));
       try {
-        await copyDirectoryRecursive(stagingPath, temporarySnapshot);
-        await writeJson(path.join(temporarySnapshot, 'commit.json'), commitMetadata);
+        await writeCommitSnapshot(stagingPath, temporarySnapshot, commitMetadata);
         await fs.rename(temporarySnapshot, commitDir);
       } finally {
         await fs.rm(temporarySnapshot, { recursive: true, force: true });
@@ -94,14 +80,7 @@ async function commitChanges(message, options = {}) {
 
       // Update commit history log
       const commitLog = (await readJson(logFile, [])) || [];
-      commitLog.unshift({
-        commitID,
-        message: message.trim(),
-        author,
-        date: commitMetadata.date,
-        parent: parentCommit,
-        fileCount: stagedFiles.length,
-      });
+      commitLog.unshift(toLogEntry(commitMetadata));
       await atomicWrite(logFile, JSON.stringify(commitLog, null, 2));
 
       // Clear staging directory

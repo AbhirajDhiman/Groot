@@ -8,7 +8,6 @@ const mongoose = require('mongoose');
 const dotenv = require('dotenv');
 const bodyParser = require('body-parser');
 const cors = require('cors');
-
 // Load environment configuration
 dotenv.config({ path: [path.resolve('.env'), path.join(__dirname, '.env')], quiet: true });
 
@@ -135,7 +134,8 @@ async function startServer(customPort = null) {
 }
 
 // Setup CLI command parsing with yargs
-const parser = yargs(hideBin(process.argv))
+const { registerBranchCommands } = require('./branchCli');
+const parser = registerBranchCommands(yargs(hideBin(process.argv))
   .scriptName('groot')
   .usage('$0 <command> [options]')
   .command(
@@ -278,8 +278,8 @@ const parser = yargs(hideBin(process.argv))
       });
     },
     async (argv) => {
-      await revertCommit(argv.commitID);
-      process.exit(0);
+      const result = await revertCommit(argv.commitID);
+      process.exitCode = result.success ? 0 : 1;
     }
   )
   .command(
@@ -300,7 +300,7 @@ const parser = yargs(hideBin(process.argv))
       process.exitCode = result.success ? 0 : 1;
     }
   )
-  .command('ai', 'Use AI with the current Groot workspace', (y) => require('./ai/cli').registerAiCommands(y))
+  .command('ai', 'Use AI with the current Groot workspace', (y) => require('./ai/cli').registerAiCommands(y)))
   .help()
   .strict();
 

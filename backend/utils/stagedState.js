@@ -73,6 +73,10 @@ async function readHead(grootDir) {
   return head || null;
 }
 
+function createStagedFingerprint(head, files) {
+  return createHash('sha256').update(JSON.stringify([head, files]));
+}
+
 // The caller holds Groot's repository lock when using this to authorize a write.
 async function captureStagedState(grootDir) {
   const root = await regularDirectory(grootDir);
@@ -85,7 +89,7 @@ async function captureStagedState(grootDir) {
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }
-  const fingerprint = createHash('sha256').update(JSON.stringify([head, files]));
+  const fingerprint = createStagedFingerprint(head, files);
   for (const name of files) {
     const { file } = await openRepositoryFile(staging, name);
     try {
@@ -99,4 +103,4 @@ async function captureStagedState(grootDir) {
   return { head, fingerprint: fingerprint.digest('hex'), files };
 }
 
-module.exports = { captureStagedState, commitIdPattern, readRepositoryFile, regularDirectory };
+module.exports = { captureStagedState, commitIdPattern, createStagedFingerprint, readHead, readRepositoryFile, regularDirectory };

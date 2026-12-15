@@ -24,7 +24,7 @@ async function runAllTests() {
     console.error('API Test Suite Failed:', err.message);
   }
 
-  const aiFiles = ['ai-cli', 'ai-context', 'ai-privacy', 'ai-providers']
+  const aiFiles = ['ai-cli', 'ai-context', 'ai-privacy', 'ai-providers', 'ai-split', 'ai-merge', 'ai-search']
     .map((name) => path.join(__dirname, `${name}.test.js`));
   console.log('\n--- Running Groot AI Tests ---');
   const ai = spawnSync(process.execPath, ['--test', ...aiFiles], { stdio: 'inherit' });

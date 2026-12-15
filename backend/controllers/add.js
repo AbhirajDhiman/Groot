@@ -1,6 +1,7 @@
 const fs = require('fs').promises;
 const path = require('path');
 const {
+  assertNoPendingMerge,
   ensureRepoRoot,
   getRelativeFiles,
   isSafePath,
@@ -17,6 +18,7 @@ async function addFile(filePaths) {
   try {
     const { rootDir, grootDir } = await ensureRepoRoot();
     return await withRepositoryLock(grootDir, async () => {
+      await assertNoPendingMerge(grootDir, 'staging unrelated changes');
       const stagingPath = path.join(grootDir, 'staging');
       await fs.mkdir(stagingPath, { recursive: true });
 

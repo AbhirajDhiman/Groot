@@ -10,9 +10,7 @@ const { reviewChanges } = require('./services/codeReviewer');
 const { explainCommit } = require('./services/commitExplainer');
 const { suggestImprovements } = require('./services/suggestionEngine');
 
-function writeResult(output, json, result, lines) {
-  output.write(json ? JSON.stringify(result, null, 2) + '\n' : lines.join('\n') + '\n');
-}
+const { askForExternalConsent, writeResult } = require('./cliOutput');
 
 function printReview(output, json, result) {
   const lines = result.findings.length ? ['AI review findings'] : ['No grounded findings in the supplied changes.'];
@@ -137,6 +135,12 @@ async function runAiCommand(command, argv, {
     }
 
     const repo = await ensureRepoRoot();
+    if (['split', 'resolve', 'search'].includes(command)) {
+      const { runSplit, runResolve, runSearch } = require('./advancedCli');
+      return await { split: runSplit, resolve: runResolve, search: runSearch }[command]({
+        argv, config, repo, input, output, question, makeClient, env,
+      });
+    }
     const limits = { maxContextBytes: config.maxContextBytes - 180 };
     const context = command === 'explain' ? await getCommitContext(repo, argv.commitId, limits)
       : command === 'suggest' ? await getRepositoryContext(repo, limits)
@@ -155,15 +159,12 @@ async function runAiCommand(command, argv, {
       error.write('Some context was omitted by privacy filters or size limits. The analysis is partial.\n');
     }
 
-    let consent = Boolean(argv.allowExternal);
+    const consent = await askForExternalConsent({
+      argv, config, input, question, description: `filtered context from ${context.files.length} file(s)`,
+    });
     if (config.external && !consent) {
-      if (!input.isTTY) throw new Error('External AI needs explicit consent. Pass --allow-external to send filtered repository context.');
-      const answer = await question(`Send filtered context from ${context.files.length} file(s) to ${config.provider}? [y/N] `);
-      consent = ['y', 'yes'].includes(answer.trim().toLowerCase());
-      if (!consent) {
-        writeResult(output, argv.json, { cancelled: true }, ['Cancelled.']);
-        return 0;
-      }
+      writeResult(output, argv.json, { cancelled: true }, ['Cancelled.']);
+      return 0;
     }
 
     const client = makeClient(config);
@@ -201,6 +202,17 @@ function registerAiCommands(yargs) {
       .positional('commitId', { type: 'string', description: 'Full commit ID or unique prefix' }), run('explain'))
     .command('suggest', 'Identify improvements from repository evidence', (y) => y, run('suggest'))
     .command('config', 'Show effective AI settings', (y) => y, run('config'))
+    .command('split', 'Plan staged changes as separate local commits', (y) => y
+      .option('dry-run', { type: 'boolean', description: 'Show a plan without creating commits' }), run('split'))
+    .command('resolve', 'Propose resolutions for recorded merge conflicts', (y) => y
+      .option('path', { type: 'string', description: 'A specific conflict file' })
+      .option('region', { type: 'number', description: 'A specific conflict region within --path' })
+      .option('dry-run', { type: 'boolean', description: 'Generate proposals without recording them' }), run('resolve'))
+    .command('search <query>', 'Search reachable commit history by meaning', (y) => y
+      .positional('query', { type: 'string', description: 'A natural language search query' })
+      .option('limit', { type: 'number', default: 10, description: 'Maximum results' })
+      .option('embedding-model', { type: 'string', description: 'Override the provider embedding model' })
+      .option('rebuild', { type: 'boolean', description: 'Rebuild the local semantic index' }), run('search'))
     .command('status', 'Show provider and workspace readiness', (y) => y, run('status'))
     .demandCommand(1);
 }

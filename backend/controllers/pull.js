@@ -1,7 +1,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { s3 } = require('../config/aws-config');
-const { atomicWrite, ensureRepoRoot, readJson, withRepositoryLock } = require('../utils/repoUtils');
+const { assertNoPendingMerge, atomicWrite, ensureRepoRoot, readJson, withRepositoryLock } = require('../utils/repoUtils');
 const {
   commitIdPattern, downloadFile, installSnapshot, listKeys,
   readManifest, remoteFor, validateMetadata,
@@ -53,6 +53,7 @@ async function pullRepo(options = {}) {
   try {
     const { grootDir } = await ensureRepoRoot();
     return await withRepositoryLock(grootDir, async () => {
+      await assertNoPendingMerge(grootDir, 'pulling remote changes');
       const { Bucket, prefix } = await remoteFor(grootDir, options.remote);
       let pulledCount = 0;
       const ids = new Set();

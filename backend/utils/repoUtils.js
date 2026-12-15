@@ -1,5 +1,6 @@
 const fs = require('fs').promises;
-const { randomUUID } = require('node:crypto');
+const { createHash, randomUUID } = require('node:crypto');
+const { hostname } = require('node:os');
 const path = require('path');
 
 const GROOT_DIR_NAMES = ['.groot', '.Groot'];
@@ -144,22 +145,77 @@ async function atomicWrite(filename, contents) {
   }
 }
 
+async function assertNoPendingMerge(grootDir, operation) {
+  const state = await fs.lstat(path.join(grootDir, 'merge-state.json')).catch((error) => {
+    if (error.code !== 'ENOENT') throw error;
+    return null;
+  });
+  if (state) throw new Error(`Finish or abort the active merge before ${operation}.`);
+}
+
+const lockHost = createHash('sha256').update(hostname()).digest('hex').slice(0, 16);
+
+async function tryRecoverStaleLock(lock) {
+  try {
+    const info = await fs.lstat(lock);
+    if (!info.isDirectory()) return false;
+    const entries = await fs.readdir(lock, { withFileTypes: true });
+    if (entries.length !== 1 || !entries[0].isFile()) return false;
+    const owner = entries[0].name;
+    const match = /^owner-(\d+)-([a-f0-9]{16})-[a-f0-9-]{36}$/.exec(owner);
+    if (!match || match[2] !== lockHost) return false;
+    try {
+      process.kill(Number(match[1]), 0);
+      return false;
+    } catch (error) {
+      if (error.code !== 'ESRCH') return false;
+    }
+    // Only the caller that removed this exact marker may remove the stale directory.
+    await fs.unlink(path.join(lock, owner));
+    await fs.rmdir(lock);
+    return true;
+  } catch (error) {
+    if (error.code === 'ENOENT') return false;
+    throw error;
+  }
+}
+
 async function withRepositoryLock(grootDir, action) {
   const lock = path.join(grootDir, 'write.lock');
+  const owner = path.join(lock, `owner-${process.pid}-${lockHost}-${randomUUID()}`);
   try {
     await fs.mkdir(lock);
   } catch (error) {
-    if (error.code === 'EEXIST') throw new Error('This workspace is already being updated. Wait for the other Groot command.');
-    throw error;
+    if (error.code !== 'EEXIST') throw error;
+    if (!(await tryRecoverStaleLock(lock))) {
+      throw new Error('This workspace is already being updated. Wait for the other Groot command.');
+    }
+    try {
+      await fs.mkdir(lock);
+    } catch (retryError) {
+      if (retryError.code !== 'EEXIST') throw retryError;
+      throw new Error('This workspace is already being updated. Wait for the other Groot command.');
+    }
   }
+  let marked = false;
   try {
+    await fs.writeFile(owner, '', { flag: 'wx' });
+    marked = true;
+    await require('./splitTransaction').recoverSplitTransaction(grootDir);
+    const branchJournal = await fs.lstat(path.join(grootDir, 'branch-transaction.json')).catch((error) => {
+      if (error.code !== 'ENOENT') throw error;
+      return null;
+    });
+    if (branchJournal) await require('../controllers/merge').recoverBranchTransaction(grootDir);
     return await action();
   } finally {
+    if (marked) await fs.unlink(owner);
     await fs.rmdir(lock);
   }
 }
 
 module.exports = {
+  assertNoPendingMerge,
   atomicWrite,
   withRepositoryLock,
   isEnvSecret,

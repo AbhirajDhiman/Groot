@@ -238,6 +238,46 @@ groot ai suggest --json
 - `explain` accepts a full commit ID or unique prefix. It shows the recorded message and separates inferred intent.
 - `suggest` samples current workspace files and recent Groot history. It returns recommendations with file evidence, acceptance criteria and a suggested commit message.
 
+### Split staged work into commits
+
+```bash
+groot add docs/setup.md src/format.js
+groot ai split --dry-run
+groot ai split
+```
+
+The plan uses whole files. Each staged path must appear exactly once, and dependencies must refer to earlier groups. The interactive command shows the complete plan before requesting approval. Groot rechecks the staging contents and HEAD under the repository lock. The local transaction rolls back incomplete writes or finishes cleanup the next time a Groot writer acquires the lock. A plan requires between 2 and 160 eligible changed files. A tightly related set may produce one group.
+
+### Prepare and resolve a local merge
+
+With a committed starting point and a clean workspace, run the following sequence. The active branch is shown by `groot branch`. These examples assume it is `main`.
+
+```bash
+groot branch feature
+groot switch feature --apply
+# Edit and commit your files on feature.
+groot switch main --apply
+# Make and commit your changes on main.
+groot merge feature
+groot ai resolve --dry-run
+groot ai resolve
+groot merge-finish --apply
+```
+
+Three-way merge applies compatible changes and records overlapping text regions in a pending merge. Only eligible unresolved regions go to the selected AI provider. Approve each proposal before Groot records it. Use `groot merge-take path/to/file 0 ours --apply` to choose a side, or `groot merge-edit path/to/file 0 replacement.txt --apply` to record a manually edited replacement. Region numbering starts at zero. When all regions are resolved, `merge-finish` can save a local merge commit. It checks changed JavaScript and JSON syntax without executing the source. `groot merge-abort --apply` discards a pending preview. Branches and resolutions belong to the local Groot workspace.
+
+### Search local commit history
+
+```bash
+groot ai search "where did we change the login flow"
+groot ai search "private repository access" --limit 5
+groot ai search "commit snapshot recovery" --rebuild
+```
+
+Groot combines embedding similarity with keyword evidence and returns actual commit IDs from reachable history. It reuses vectors for unchanged summaries in a separate local index per workspace and embedding model. Gemini uses `gemini-embedding-2` by default. Set `GROOT_AI_EMBEDDING_MODEL` or `--embedding-model` to choose a supported embedding model. This setting is independent of the model used to write reviews and suggestions. Cloud search sends the query and filtered commit summaries after consent. When embeddings fail, Groot labels the keyword fallback. `GROOT_AI_SEARCH_HISTORY_LIMIT` bounds the scan and defaults to 1,000 commits.
+
+The AI workflows use the CLI. The web interface supports repository commits, collaboration, and activity views.
+
 ### Context and privacy
 
 ```text
@@ -260,7 +300,7 @@ Add a `.grootaiignore` at the workspace root to exclude paths from AI requests. 
 
 Groot stores only the files staged in each snapshot. The AI commands walk parent commits to find the latest previous version for each staged path. The scan is linear in the metadata entries inspected and stops when it resolves all candidate paths or reaches the initial commit. The stage fingerprint streams the staged bytes twice for an approved commit, once for the preview and once under the commit lock. Groot reports inputs omitted by the context limit. Staged file deletion is currently unsupported.
 
-Run `npm test` for the VCS, API and AI suites. The AI suite uses mocked providers. Commit splitting, merge conflict assistance and semantic history search are outside the first milestone.
+Run `npm test` for the VCS, API and AI suites. The AI suite uses mocked providers so it can run without an API key.
 
 ---
 

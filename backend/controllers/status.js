@@ -3,8 +3,9 @@ const path = require('path');
 const {
   ensureRepoRoot,
   getRelativeFiles,
-  readJson,
 } = require('../utils/repoUtils');
+const { makeHistory } = require('../utils/mergeHistory');
+const { readHead } = require('../utils/stagedState');
 
 /**
  * Checks the status of the repository: staged files, modified unstaged files, and untracked files.
@@ -13,7 +14,6 @@ async function repoStatus() {
   try {
     const { rootDir, grootDir } = await ensureRepoRoot();
     const stagingPath = path.join(grootDir, 'staging');
-    const headFile = path.join(grootDir, 'HEAD');
     const commitsPath = path.join(grootDir, 'commits');
 
     // 1. Files in staging
@@ -22,28 +22,14 @@ async function repoStatus() {
     // 2. Files in current working directory
     const workingFiles = await getRelativeFiles(rootDir, rootDir);
 
-    // 3. Files in latest commit (HEAD)
-    let headFiles = [];
-    let headCommitId = null;
-    try {
-      headCommitId = (await fs.readFile(headFile, 'utf8')).trim();
-      if (headCommitId) {
-        const headCommitDir = path.join(commitsPath, headCommitId);
-        headFiles = await getRelativeFiles(headCommitDir, headCommitDir, [
-          'commit.json',
-          '.DS_Store',
-        ]);
-      }
-    } catch {
-      // No HEAD commit yet
-    }
-
+    // Each commit stores only selected paths, so find their latest snapshot along HEAD's history.
+    const headCommitId = await readHead(grootDir);
+    const trackedFiles = await makeHistory(grootDir).tree(headCommitId);
     const stagedSet = new Set(stagedFiles);
-    const headSet = new Set(headFiles);
 
     const changesToBeCommitted = [];
     for (const file of stagedFiles) {
-      if (headSet.has(file)) {
+      if (trackedFiles.has(file)) {
         changesToBeCommitted.push({ file, type: 'modified' });
       } else {
         changesToBeCommitted.push({ file, type: 'new file' });
@@ -70,10 +56,10 @@ async function repoStatus() {
         } catch {
           // Ignore read error
         }
-      } else if (headSet.has(file)) {
-        // Compare working file with HEAD file content
+      } else if (trackedFiles.has(file)) {
+        // Compare with the latest snapshot of this path.
         try {
-          const headFilePath = path.join(commitsPath, headCommitId, file);
+          const headFilePath = path.join(commitsPath, trackedFiles.get(file), file);
           const [workContent, headContent] = await Promise.all([
             fs.readFile(workingPath),
             fs.readFile(headFilePath),
